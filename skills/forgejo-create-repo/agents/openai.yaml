@@ -1,0 +1,4 @@
+interface:
+  display_name: "Create a Forgejo Repository"
+  short_description: "Create a private Forgejo repo for this project"
+  default_prompt: "Use $forgejo-create-repo to create a private Forgejo repo for this project and push my current branch."
