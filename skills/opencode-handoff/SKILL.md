@@ -83,11 +83,30 @@ They target **opencode v2** (2.x); `launch.sh` refuses other versions. See
      **GLM-5.3** (`ollama-cloud/glm-5.3`) or **Inkling 2 Small**
      (`ollama-cloud/inkling-2-small`). List `pick_model.py`'s recommendation
      first, marked "(Recommended)", and put its `why` line in the description.
-     It recommends DeepSeek off-peak (half price on Ollama Cloud: outside
-     12:00–18:00 UTC on weekdays, all weekend) and GLM during peak hours.
-     Always list Inkling third, described as "cheapest at any hour; on trial".
-     After an Inkling run, record in `lessons/<project>.md` how it followed the
-     plan (STOPs honoured, scope kept, stream cutoffs, retries).
+     The rule (the user's, 2026-11-29):
+     - **Off-peak → DeepSeek V4 Pro** (half price on Ollama Cloud: outside
+       12:00–18:00 UTC on weekdays, all weekend).
+     - **Peak → GLM-5.3** (DeepSeek at full price loses its cost edge).
+     - **Close to the Ollama Cloud usage limit → Inkling 2 Small** (cheapest at
+       any hour). Run `pick_model.py --near-limit` when the user says the limit
+       is close, or a recent run ended with "reached your session usage limit".
+       Otherwise list Inkling third as "cheapest; use when near the usage limit".
+     Then adjust the plan and prompt to the model (evidence in
+     [MODEL_CHOICE.md](MODEL_CHOICE.md) and `lessons/model-comparison.md`):
+     - **DeepSeek:** fast and faithful, but it "fixes and discloses" instead of
+       stopping, and once deleted its own tests to hit a count. Give counts as
+       floors, number every STOP, and give exact sentences for any claim it
+       must write (its own conclusions overreach).
+     - **GLM-5.3:** follows plans and reports gaps honestly, but its turns die
+       after ~3 min of streaming. Ask for small writes (one file per tool call,
+       skeleton first) and expect 4–11 compile retries per phase.
+     - **Inkling:** cheapest, 0 failed compiles in its code runs, best fact-checker.
+       It stops on a failing test but **not on a permission denial**, and it
+       reads outside the project to double-check facts. Make sure the project's
+       opencode.json denies `../`, `"*find / *"` and every secret path, put
+       "any denial means stop" in the prompt's first lines, and check every
+       `DENIED` line after the run.
+     After every run, add a row to `lessons/model-comparison.md`.
    Skip the model question only if the user already named a model for this handoff.
    `sessions.py` shows each session's last handoff model (from the launch logs).
    Recommend a session as follows, and say why in the option's description:

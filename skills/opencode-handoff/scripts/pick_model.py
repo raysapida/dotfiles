@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Recommend the handoff model for right now, from Ollama Cloud's peak hours.
 
-usage: pick_model.py [--json]
+usage: pick_model.py [--near-limit] [--json]
 
 Ollama Cloud bills some DeepSeek models at half price off-peak. Off-peak is
 outside 12:00-18:00 UTC on weekdays, and all day on weekends (ollama.com/pricing,
-checked 2026-11-22). GLM has no off-peak rate, so:
-  off-peak -> DeepSeek V4 Pro (cheapest, strong on repo bug-fixing)
-  peak     -> GLM-5.3          (DeepSeek at full price loses its cost edge)
-Inkling 2 Small is always offered as a third option (cheapest at any hour,
-$0.30/$1.00 per 1M; no off-peak rate). It is on trial, so it is never the default.
-Prints the recommended model first, then the alternatives, and why.
+checked 2026-11-22). GLM has no off-peak rate. The rule (owner's choice, 2026-11-29):
+  off-peak     -> DeepSeek V4 Pro (half price, fast, faithful)
+  peak         -> GLM-5.3          (DeepSeek at full price loses its cost edge)
+  --near-limit -> Inkling 2 Small  (cheapest at any hour, $0.30/$1.00 per 1M) when
+                  the Ollama Cloud usage limit is close: the user says so, or a
+                  recent run ended with "reached your session usage limit".
+Without --near-limit Inkling is listed third. Prints the recommended model first,
+then the alternatives, and why.
 """
 import datetime
 import json
@@ -35,11 +37,17 @@ def main():
         rec, alt = DEEPSEEK, GLM
         why = "off-peak (weekend)" if weekend else "off-peak (outside weekday 12:00-18:00 UTC)"
         why += ": DeepSeek V4 Pro is half price"
+    alts = [alt, INKLING]
+    if "--near-limit" in sys.argv:
+        alts = [rec, alt]
+        rec = INKLING
+        why = ("close to the Ollama Cloud usage limit: Inkling 2 Small is the cheapest at any hour "
+               f"(otherwise: {why})")
     if "--json" in sys.argv:
-        print(json.dumps({"recommended": rec, "alternatives": [alt, INKLING], "peak": peak,
+        print(json.dumps({"recommended": rec, "alternatives": alts, "peak": peak,
                           "utc": now.isoformat(timespec="minutes"), "why": why}))
     else:
-        print(f"recommended: {rec}\nalternatives: {alt}, {INKLING} (on trial)\n"
+        print(f"recommended: {rec}\nalternatives: {', '.join(alts)}\n"
               f"why: {why} (now {now:%a %H:%M} UTC)")
 
 

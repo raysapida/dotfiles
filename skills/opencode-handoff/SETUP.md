@@ -1,6 +1,6 @@
 # Setting up the `opencode-handoff` Claude Code skill
 
-Generated 2026-11-24 from the skill's own files by
+Generated 2026-11-29 from the skill's own files by
 `scripts/make_setup_doc.py`. Regenerate it after changing the skill.
 
 ## What the skill does
@@ -27,7 +27,7 @@ smaller or lower-powered model.
     ├── sessions.py          # list recent opencode sessions for a project
     ├── launch.sh            # start a headless run with the reliable flags
     ├── status.py            # check a run: started, hung, refused, finished, report
-    ├── pick_model.py        # recommend DeepSeek (off-peak) or GLM (peak); Inkling as a third option
+    ├── pick_model.py        # recommend DeepSeek (off-peak), GLM (peak) or Inkling (--near-limit)
     ├── plan_check.sh        # EXPERIMENTAL: cheap read-only model reviews a plan before launch
     └── make_setup_doc.py    # regenerate SETUP.md from the files above
 ```
@@ -42,7 +42,7 @@ smaller or lower-powered model.
 | `scripts/sessions.py` | Python (stdlib) | `sessions.py [--dir DIR] [--all] [-n N]`: lists sessions from `opencode session list --format json`, filtered to the project directory, newest first, with each session's last handoff model read from `launch.sh`'s logs (opencode doesn't record it). | Step 3, so Claude can recommend which session to use. |
 | `scripts/launch.sh` | Bash | `launch.sh --dir PROJECT --prompt ABS_FILE (--session ID \| --new "title") [--model M] [--log FILE] [--no-permission-check] [--agent NAME] [--archived]`. Validates the inputs, requires opencode v2 and a project `opencode.json` that denies outside work, pins opencode's default model from its config, runs `opencode run --standalone --print-logs --log-level info --format json ...` from the project directory, retries startup hangs, logs to `~/.cache/opencode-handoff/`, and appends `EXIT n`. Prints the log path first. | Step 5 (run in the background). |
 | `scripts/status.py` | Python (stdlib) | `status.py LOG [--session ID] [--report] [--tail N]`: state from the log (`STARTING`, `RUNNING`, `HUNG AT STARTUP` after 45 s with no model call, `FINISHED`), `DENIED` tool calls, provider errors and limits, the last events, then (`opencode session export`) the session's last steps and, with `--report`, the agent's latest full text. Exports to a temp file, because piped output can arrive truncated. | Step 6 (confirm start and progress) and step 7 (read the report). |
-| `scripts/pick_model.py` | Python (stdlib) | `pick_model.py [--json]`: recommends `ollama-cloud/deepseek-v4-pro` during Ollama Cloud off-peak hours (outside 12:00–18:00 UTC on weekdays, all weekend; DeepSeek is half price then) and `ollama-cloud/glm-5.3` during peak, with the alternatives (including `ollama-cloud/inkling-2-small`, always offered third) and the reason. | Step 3, to order the model question. |
+| `scripts/pick_model.py` | Python (stdlib) | `pick_model.py [--near-limit] [--json]`: recommends `ollama-cloud/deepseek-v4-pro` during Ollama Cloud off-peak hours (outside 12:00–18:00 UTC on weekdays, all weekend; DeepSeek is half price then), `ollama-cloud/glm-5.3` during peak, and `ollama-cloud/inkling-2-small` with `--near-limit` (close to the Ollama Cloud usage limit), with the alternatives and the reason. | Step 3, to order the model question. |
 | `scripts/plan_check.sh` | Bash | EXPERIMENTAL. `plan_check.sh --dir PROJECT --plan ABS_PLAN [--model M]`: runs `launch.sh` with opencode's read-only `plan` agent (`--agent plan --archived`, default `ollama-cloud/deepseek-v4.1-flash`) to list ambiguous steps, stale quotes, vague Verify output and missing STOPs. Snapshots git state before and after and exits 3 if the repo changed. | Optional step 2b, before choosing the session. |
 | `scripts/make_setup_doc.py` | Python (stdlib) | Rebuilds `SETUP.md` from the files listed in `FILES`. Refuses if a file has a line equal to the heredoc delimiter. | After any change to the skill. |
 
@@ -154,11 +154,30 @@ They target **opencode v2** (2.x); `launch.sh` refuses other versions. See
      **GLM-5.3** (`ollama-cloud/glm-5.3`) or **Inkling 2 Small**
      (`ollama-cloud/inkling-2-small`). List `pick_model.py`'s recommendation
      first, marked "(Recommended)", and put its `why` line in the description.
-     It recommends DeepSeek off-peak (half price on Ollama Cloud: outside
-     12:00–18:00 UTC on weekdays, all weekend) and GLM during peak hours.
-     Always list Inkling third, described as "cheapest at any hour; on trial".
-     After an Inkling run, record in `lessons/<project>.md` how it followed the
-     plan (STOPs honoured, scope kept, stream cutoffs, retries).
+     The rule (the user's, 2026-11-29):
+     - **Off-peak → DeepSeek V4 Pro** (half price on Ollama Cloud: outside
+       12:00–18:00 UTC on weekdays, all weekend).
+     - **Peak → GLM-5.3** (DeepSeek at full price loses its cost edge).
+     - **Close to the Ollama Cloud usage limit → Inkling 2 Small** (cheapest at
+       any hour). Run `pick_model.py --near-limit` when the user says the limit
+       is close, or a recent run ended with "reached your session usage limit".
+       Otherwise list Inkling third as "cheapest; use when near the usage limit".
+     Then adjust the plan and prompt to the model (evidence in
+     [MODEL_CHOICE.md](MODEL_CHOICE.md) and `lessons/model-comparison.md`):
+     - **DeepSeek:** fast and faithful, but it "fixes and discloses" instead of
+       stopping, and once deleted its own tests to hit a count. Give counts as
+       floors, number every STOP, and give exact sentences for any claim it
+       must write (its own conclusions overreach).
+     - **GLM-5.3:** follows plans and reports gaps honestly, but its turns die
+       after ~3 min of streaming. Ask for small writes (one file per tool call,
+       skeleton first) and expect 4–11 compile retries per phase.
+     - **Inkling:** cheapest, 0 failed compiles in its code runs, best fact-checker.
+       It stops on a failing test but **not on a permission denial**, and it
+       reads outside the project to double-check facts. Make sure the project's
+       opencode.json denies `../`, `"*find / *"` and every secret path, put
+       "any denial means stop" in the prompt's first lines, and check every
+       `DENIED` line after the run.
+     After every run, add a row to `lessons/model-comparison.md`.
    Skip the model question only if the user already named a model for this handoff.
    `sessions.py` shows each session's last handoff model (from the launch logs).
    Recommend a session as follows, and say why in the option's description:
@@ -852,16 +871,18 @@ cat > ~/.claude/skills/opencode-handoff/scripts/pick_model.py <<'OPENCODE_HANDOF
 #!/usr/bin/env python3
 """Recommend the handoff model for right now, from Ollama Cloud's peak hours.
 
-usage: pick_model.py [--json]
+usage: pick_model.py [--near-limit] [--json]
 
 Ollama Cloud bills some DeepSeek models at half price off-peak. Off-peak is
 outside 12:00-18:00 UTC on weekdays, and all day on weekends (ollama.com/pricing,
-checked 2026-11-22). GLM has no off-peak rate, so:
-  off-peak -> DeepSeek V4 Pro (cheapest, strong on repo bug-fixing)
-  peak     -> GLM-5.3          (DeepSeek at full price loses its cost edge)
-Inkling 2 Small is always offered as a third option (cheapest at any hour,
-$0.30/$1.00 per 1M; no off-peak rate). It is on trial, so it is never the default.
-Prints the recommended model first, then the alternatives, and why.
+checked 2026-11-22). GLM has no off-peak rate. The rule (owner's choice, 2026-11-29):
+  off-peak     -> DeepSeek V4 Pro (half price, fast, faithful)
+  peak         -> GLM-5.3          (DeepSeek at full price loses its cost edge)
+  --near-limit -> Inkling 2 Small  (cheapest at any hour, $0.30/$1.00 per 1M) when
+                  the Ollama Cloud usage limit is close: the user says so, or a
+                  recent run ended with "reached your session usage limit".
+Without --near-limit Inkling is listed third. Prints the recommended model first,
+then the alternatives, and why.
 """
 import datetime
 import json
@@ -886,11 +907,17 @@ def main():
         rec, alt = DEEPSEEK, GLM
         why = "off-peak (weekend)" if weekend else "off-peak (outside weekday 12:00-18:00 UTC)"
         why += ": DeepSeek V4 Pro is half price"
+    alts = [alt, INKLING]
+    if "--near-limit" in sys.argv:
+        alts = [rec, alt]
+        rec = INKLING
+        why = ("close to the Ollama Cloud usage limit: Inkling 2 Small is the cheapest at any hour "
+               f"(otherwise: {why})")
     if "--json" in sys.argv:
-        print(json.dumps({"recommended": rec, "alternatives": [alt, INKLING], "peak": peak,
+        print(json.dumps({"recommended": rec, "alternatives": alts, "peak": peak,
                           "utc": now.isoformat(timespec="minutes"), "why": why}))
     else:
-        print(f"recommended: {rec}\nalternatives: {alt}, {INKLING} (on trial)\n"
+        print(f"recommended: {rec}\nalternatives: {', '.join(alts)}\n"
               f"why: {why} (now {now:%a %H:%M} UTC)")
 
 
@@ -1042,7 +1069,7 @@ smaller or lower-powered model.
     ├── sessions.py          # list recent opencode sessions for a project
     ├── launch.sh            # start a headless run with the reliable flags
     ├── status.py            # check a run: started, hung, refused, finished, report
-    ├── pick_model.py        # recommend DeepSeek (off-peak) or GLM (peak); Inkling as a third option
+    ├── pick_model.py        # recommend DeepSeek (off-peak), GLM (peak) or Inkling (--near-limit)
     ├── plan_check.sh        # EXPERIMENTAL: cheap read-only model reviews a plan before launch
     └── make_setup_doc.py    # regenerate SETUP.md from the files above
 ```
@@ -1057,7 +1084,7 @@ smaller or lower-powered model.
 | `scripts/sessions.py` | Python (stdlib) | `sessions.py [--dir DIR] [--all] [-n N]`: lists sessions from `opencode session list --format json`, filtered to the project directory, newest first, with each session's last handoff model read from `launch.sh`'s logs (opencode doesn't record it). | Step 3, so Claude can recommend which session to use. |
 | `scripts/launch.sh` | Bash | `launch.sh --dir PROJECT --prompt ABS_FILE (--session ID \\| --new "title") [--model M] [--log FILE] [--no-permission-check] [--agent NAME] [--archived]`. Validates the inputs, requires opencode v2 and a project `opencode.json` that denies outside work, pins opencode's default model from its config, runs `opencode run --standalone --print-logs --log-level info --format json ...` from the project directory, retries startup hangs, logs to `~/.cache/opencode-handoff/`, and appends `EXIT n`. Prints the log path first. | Step 5 (run in the background). |
 | `scripts/status.py` | Python (stdlib) | `status.py LOG [--session ID] [--report] [--tail N]`: state from the log (`STARTING`, `RUNNING`, `HUNG AT STARTUP` after 45 s with no model call, `FINISHED`), `DENIED` tool calls, provider errors and limits, the last events, then (`opencode session export`) the session's last steps and, with `--report`, the agent's latest full text. Exports to a temp file, because piped output can arrive truncated. | Step 6 (confirm start and progress) and step 7 (read the report). |
-| `scripts/pick_model.py` | Python (stdlib) | `pick_model.py [--json]`: recommends `ollama-cloud/deepseek-v4-pro` during Ollama Cloud off-peak hours (outside 12:00–18:00 UTC on weekdays, all weekend; DeepSeek is half price then) and `ollama-cloud/glm-5.3` during peak, with the alternatives (including `ollama-cloud/inkling-2-small`, always offered third) and the reason. | Step 3, to order the model question. |
+| `scripts/pick_model.py` | Python (stdlib) | `pick_model.py [--near-limit] [--json]`: recommends `ollama-cloud/deepseek-v4-pro` during Ollama Cloud off-peak hours (outside 12:00–18:00 UTC on weekdays, all weekend; DeepSeek is half price then), `ollama-cloud/glm-5.3` during peak, and `ollama-cloud/inkling-2-small` with `--near-limit` (close to the Ollama Cloud usage limit), with the alternatives and the reason. | Step 3, to order the model question. |
 | `scripts/plan_check.sh` | Bash | EXPERIMENTAL. `plan_check.sh --dir PROJECT --plan ABS_PLAN [--model M]`: runs `launch.sh` with opencode's read-only `plan` agent (`--agent plan --archived`, default `ollama-cloud/deepseek-v4.1-flash`) to list ambiguous steps, stale quotes, vague Verify output and missing STOPs. Snapshots git state before and after and exits 3 if the repo changed. | Optional step 2b, before choosing the session. |
 | `scripts/make_setup_doc.py` | Python (stdlib) | Rebuilds `SETUP.md` from the files listed in `FILES`. Refuses if a file has a line equal to the heredoc delimiter. | After any change to the skill. |
 
@@ -1317,11 +1344,30 @@ They target **opencode v2** (2.x); `launch.sh` refuses other versions. See
      **GLM-5.3** (`ollama-cloud/glm-5.3`) or **Inkling 2 Small**
      (`ollama-cloud/inkling-2-small`). List `pick_model.py`'s recommendation
      first, marked "(Recommended)", and put its `why` line in the description.
-     It recommends DeepSeek off-peak (half price on Ollama Cloud: outside
-     12:00–18:00 UTC on weekdays, all weekend) and GLM during peak hours.
-     Always list Inkling third, described as "cheapest at any hour; on trial".
-     After an Inkling run, record in `lessons/<project>.md` how it followed the
-     plan (STOPs honoured, scope kept, stream cutoffs, retries).
+     The rule (the user's, 2026-11-29):
+     - **Off-peak → DeepSeek V4 Pro** (half price on Ollama Cloud: outside
+       12:00–18:00 UTC on weekdays, all weekend).
+     - **Peak → GLM-5.3** (DeepSeek at full price loses its cost edge).
+     - **Close to the Ollama Cloud usage limit → Inkling 2 Small** (cheapest at
+       any hour). Run `pick_model.py --near-limit` when the user says the limit
+       is close, or a recent run ended with "reached your session usage limit".
+       Otherwise list Inkling third as "cheapest; use when near the usage limit".
+     Then adjust the plan and prompt to the model (evidence in
+     [MODEL_CHOICE.md](MODEL_CHOICE.md) and `lessons/model-comparison.md`):
+     - **DeepSeek:** fast and faithful, but it "fixes and discloses" instead of
+       stopping, and once deleted its own tests to hit a count. Give counts as
+       floors, number every STOP, and give exact sentences for any claim it
+       must write (its own conclusions overreach).
+     - **GLM-5.3:** follows plans and reports gaps honestly, but its turns die
+       after ~3 min of streaming. Ask for small writes (one file per tool call,
+       skeleton first) and expect 4–11 compile retries per phase.
+     - **Inkling:** cheapest, 0 failed compiles in its code runs, best fact-checker.
+       It stops on a failing test but **not on a permission denial**, and it
+       reads outside the project to double-check facts. Make sure the project's
+       opencode.json denies `../`, `"*find / *"` and every secret path, put
+       "any denial means stop" in the prompt's first lines, and check every
+       `DENIED` line after the run.
+     After every run, add a row to `lessons/model-comparison.md`.
    Skip the model question only if the user already named a model for this handoff.
    `sessions.py` shows each session's last handoff model (from the launch logs).
    Recommend a session as follows, and say why in the option's description:
@@ -2029,16 +2075,18 @@ if __name__ == "__main__":
 #!/usr/bin/env python3
 """Recommend the handoff model for right now, from Ollama Cloud's peak hours.
 
-usage: pick_model.py [--json]
+usage: pick_model.py [--near-limit] [--json]
 
 Ollama Cloud bills some DeepSeek models at half price off-peak. Off-peak is
 outside 12:00-18:00 UTC on weekdays, and all day on weekends (ollama.com/pricing,
-checked 2026-11-22). GLM has no off-peak rate, so:
-  off-peak -> DeepSeek V4 Pro (cheapest, strong on repo bug-fixing)
-  peak     -> GLM-5.3          (DeepSeek at full price loses its cost edge)
-Inkling 2 Small is always offered as a third option (cheapest at any hour,
-$0.30/$1.00 per 1M; no off-peak rate). It is on trial, so it is never the default.
-Prints the recommended model first, then the alternatives, and why.
+checked 2026-11-22). GLM has no off-peak rate. The rule (owner's choice, 2026-11-29):
+  off-peak     -> DeepSeek V4 Pro (half price, fast, faithful)
+  peak         -> GLM-5.3          (DeepSeek at full price loses its cost edge)
+  --near-limit -> Inkling 2 Small  (cheapest at any hour, $0.30/$1.00 per 1M) when
+                  the Ollama Cloud usage limit is close: the user says so, or a
+                  recent run ended with "reached your session usage limit".
+Without --near-limit Inkling is listed third. Prints the recommended model first,
+then the alternatives, and why.
 """
 import datetime
 import json
@@ -2063,11 +2111,17 @@ def main():
         rec, alt = DEEPSEEK, GLM
         why = "off-peak (weekend)" if weekend else "off-peak (outside weekday 12:00-18:00 UTC)"
         why += ": DeepSeek V4 Pro is half price"
+    alts = [alt, INKLING]
+    if "--near-limit" in sys.argv:
+        alts = [rec, alt]
+        rec = INKLING
+        why = ("close to the Ollama Cloud usage limit: Inkling 2 Small is the cheapest at any hour "
+               f"(otherwise: {why})")
     if "--json" in sys.argv:
-        print(json.dumps({"recommended": rec, "alternatives": [alt, INKLING], "peak": peak,
+        print(json.dumps({"recommended": rec, "alternatives": alts, "peak": peak,
                           "utc": now.isoformat(timespec="minutes"), "why": why}))
     else:
-        print(f"recommended: {rec}\nalternatives: {alt}, {INKLING} (on trial)\n"
+        print(f"recommended: {rec}\nalternatives: {', '.join(alts)}\n"
               f"why: {why} (now {now:%a %H:%M} UTC)")
 
 
@@ -2223,7 +2277,7 @@ smaller or lower-powered model.
     ├── sessions.py          # list recent opencode sessions for a project
     ├── launch.sh            # start a headless run with the reliable flags
     ├── status.py            # check a run: started, hung, refused, finished, report
-    ├── pick_model.py        # recommend DeepSeek (off-peak) or GLM (peak); Inkling as a third option
+    ├── pick_model.py        # recommend DeepSeek (off-peak), GLM (peak) or Inkling (--near-limit)
     ├── plan_check.sh        # EXPERIMENTAL: cheap read-only model reviews a plan before launch
     └── make_setup_doc.py    # regenerate SETUP.md from the files above
 ```
@@ -2238,7 +2292,7 @@ smaller or lower-powered model.
 | `scripts/sessions.py` | Python (stdlib) | `sessions.py [--dir DIR] [--all] [-n N]`: lists sessions from `opencode session list --format json`, filtered to the project directory, newest first, with each session's last handoff model read from `launch.sh`'s logs (opencode doesn't record it). | Step 3, so Claude can recommend which session to use. |
 | `scripts/launch.sh` | Bash | `launch.sh --dir PROJECT --prompt ABS_FILE (--session ID \\| --new "title") [--model M] [--log FILE] [--no-permission-check] [--agent NAME] [--archived]`. Validates the inputs, requires opencode v2 and a project `opencode.json` that denies outside work, pins opencode's default model from its config, runs `opencode run --standalone --print-logs --log-level info --format json ...` from the project directory, retries startup hangs, logs to `~/.cache/opencode-handoff/`, and appends `EXIT n`. Prints the log path first. | Step 5 (run in the background). |
 | `scripts/status.py` | Python (stdlib) | `status.py LOG [--session ID] [--report] [--tail N]`: state from the log (`STARTING`, `RUNNING`, `HUNG AT STARTUP` after 45 s with no model call, `FINISHED`), `DENIED` tool calls, provider errors and limits, the last events, then (`opencode session export`) the session's last steps and, with `--report`, the agent's latest full text. Exports to a temp file, because piped output can arrive truncated. | Step 6 (confirm start and progress) and step 7 (read the report). |
-| `scripts/pick_model.py` | Python (stdlib) | `pick_model.py [--json]`: recommends `ollama-cloud/deepseek-v4-pro` during Ollama Cloud off-peak hours (outside 12:00–18:00 UTC on weekdays, all weekend; DeepSeek is half price then) and `ollama-cloud/glm-5.3` during peak, with the alternatives (including `ollama-cloud/inkling-2-small`, always offered third) and the reason. | Step 3, to order the model question. |
+| `scripts/pick_model.py` | Python (stdlib) | `pick_model.py [--near-limit] [--json]`: recommends `ollama-cloud/deepseek-v4-pro` during Ollama Cloud off-peak hours (outside 12:00–18:00 UTC on weekdays, all weekend; DeepSeek is half price then), `ollama-cloud/glm-5.3` during peak, and `ollama-cloud/inkling-2-small` with `--near-limit` (close to the Ollama Cloud usage limit), with the alternatives and the reason. | Step 3, to order the model question. |
 | `scripts/plan_check.sh` | Bash | EXPERIMENTAL. `plan_check.sh --dir PROJECT --plan ABS_PLAN [--model M]`: runs `launch.sh` with opencode's read-only `plan` agent (`--agent plan --archived`, default `ollama-cloud/deepseek-v4.1-flash`) to list ambiguous steps, stale quotes, vague Verify output and missing STOPs. Snapshots git state before and after and exits 3 if the repo changed. | Optional step 2b, before choosing the session. |
 | `scripts/make_setup_doc.py` | Python (stdlib) | Rebuilds `SETUP.md` from the files listed in `FILES`. Refuses if a file has a line equal to the heredoc delimiter. | After any change to the skill. |
 

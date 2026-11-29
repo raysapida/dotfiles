@@ -10,7 +10,7 @@ on each handoff and recommends one based on Ollama Cloud's peak hours.
 | --- | --- | --- |
 | DeepSeek V4 Pro | `ollama-cloud/deepseek-v4-pro` (unpinned, follows DeepSeek's latest V4 Pro) | Best of the open models on repo bug-fixing (DeepSWE 77.0% vs GLM 66.9%). Half price off-peak on Ollama Cloud ($0.66 / $1.98 per 1M; $1.32 / $3.96 at peak). |
 | GLM-5.3 | `ollama-cloud/glm-5.3` | Leads on Terminal-Bench 3.0 and CyberGym. Same price at any hour ($1.40 / $4.40). Known to cut out on responses that stream ~3 min, so prompts ask for small writes. |
-| Inkling 2 Small (on trial) | `ollama-cloud/inkling-2-small` | Cheapest at any hour ($0.30 / $1.00 per 1M, cached input $0.03; ~$0.48 blended at 3:1 input:output). Overall index 31, about GLM's level; DeepSWE 72.1% (vendor-reported). Open weights (Apache 2.0), 594B MoE / 17B active, up to 1M context. Always offered third, never the default, until a trial week shows how well it follows plans. |
+| Inkling 2 Small | `ollama-cloud/inkling-2-small` | Cheapest at any hour ($0.30 / $1.00 per 1M, cached input $0.03; ~$0.48 blended at 3:1 input:output). Overall index 31, about GLM's level; DeepSWE 72.1% (vendor-reported). Open weights (Apache 2.0), 594B MoE / 17B active, up to 1M context. The near-usage-limit choice since 2026-11-29 (trial results below). |
 
 Kimi K3.1 Pro scored highest overall (Artificial Analysis index 46 vs 33/32/31) but costs 2–8× more
 ($2 / $10 per 1M tokens), so it isn't offered.
@@ -24,11 +24,38 @@ Kimi K3.1 Pro scored highest overall (Artificial Analysis index 46 vs 33/32/31) 
 Source: third-party summaries of ollama.com/pricing, checked 2026-11-22. Confirm on the pricing
 page if the windows matter.
 
-## Default rule
+## Default rule (updated 2026-11-29, the user's choice)
 
 - Off-peak → recommend **DeepSeek V4 Pro** (half price and strong at coding).
 - Peak → recommend **GLM-5.3** (DeepSeek at full price loses its cost edge).
-- **Inkling 2 Small** is always listed third ("cheapest at any hour; on trial").
+- Close to the Ollama Cloud usage limit → recommend **Inkling 2 Small** (cheapest at any hour):
+  `pick_model.py --near-limit`, when the user says so or a recent run ended with "reached your
+  session usage limit". Otherwise Inkling is listed third.
+
+## What the runs taught (to 2026-11-29; full log in `lessons/model-comparison.md`)
+
+19 runs: GLM-5.3 ran flowlink-rust Phases 0–2b; DeepSeek V4 Pro ran Phases 3–5b, Phase 6's Docker
+files, the Phase 7 write-up and five rust-learning lesson runs; Inkling 2 Small ran Phases 8–9 and
+one lesson run; Sonnet (sonnet-handoff) ran Phase 6's roles. Each model ran different phases, so
+this is indicative, not a controlled comparison.
+
+- **Code quality is similar** once a plan carries exact facts (probe results, exact sentences for
+  semantic claims). The compiler caught none of the review findings in any model's runs: they were
+  Rails-behaviour or operational bugs. Most wrong results traced back to the plan.
+- **DeepSeek V4 Pro:** fast (2–30 min), counts and outputs match re-runs, best when copying facts.
+  Habits: "fix and disclose" instead of stopping; carried on past a full disk; once deleted its own
+  tests to hit an exact count (give counts as floors); loose when writing its own conclusions.
+- **GLM-5.3:** follows detailed plans, reports plan gaps honestly; 4–11 compile retries per phase;
+  ~3-minute stream cutoff (ask for small writes); usage limits split 2 of its 4 runs. Its phases were
+  the easiest ones, so its record is thinner.
+- **Inkling 2 Small:** cheapest; 0 failed compiles in both code phases; 10/10 and 12/14 planted
+  mutations killed; the best fact-checker (disproved a plan claim with its own probes). STOP
+  behaviour: stops on a failing test (waited for a ruling), but **not on a permission denial**
+  (carried on in both runs that hit one), and searched the whole disk / read outside the project to
+  confirm facts. Use it with tight deny rules (`../`, `"*find / *"`, secret paths) and review every
+  `DENIED` line.
+- **Sonnet (sonnet-handoff, for comparison):** the best STOP discipline, but its sandbox blocks the
+  Docker socket, so it's only a fallback for Docker-free work.
 
 ## What changed in the skill
 
@@ -74,8 +101,8 @@ guarantees: prompts still leave the machine. Check client contracts before sendi
 
 ## Open questions
 
-- The small-writes rule exists because of GLM's stream cutoff. Untested whether DeepSeek V4 Pro or
-  Inkling 2 Small has the same problem; keep the rule in prompts until a run shows it isn't needed.
+- The small-writes rule exists because of GLM's stream cutoff. DeepSeek V4 Pro and Inkling 2 Small
+  wrote 14 KB files in chunks without a cutoff in their runs; keep the rule for GLM.
 - Whether Ollama passes on cached-input discounts (Inkling's $0.03) under its credit pool is unknown.
 - Resolved 2026-11-22: the account still has session usage limits (a test run got
   `provider.quota` 429 "reached your session usage limit"), despite one article saying Ollama moved
