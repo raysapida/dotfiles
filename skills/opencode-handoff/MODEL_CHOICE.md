@@ -90,6 +90,11 @@ this is indicative, not a controlled comparison.
   backstop. Usefulness is recorded in lessons files to
   decide whether it stays.
 - **SETUP.md** regenerated; `make_setup_doc.py` lists `pick_model.py` and `plan_check.sh`.
+- **2026-11-29:** `pick_model.py --near-limit` recommends Inkling 2 Small (the user's rule: DeepSeek
+  off-peak, GLM-5.3 at peak, Inkling near the usage limit); Inkling is no longer "on trial". SKILL.md
+  step 3 adds per-model plan adjustments (DeepSeek: counts as floors and numbered STOPs; GLM: small
+  writes; Inkling: tight deny rules and a check of every `DENIED` line). Every run still gets a row in
+  `lessons/model-comparison.md`.
 
 ## Data handling (Ollama Cloud)
 
