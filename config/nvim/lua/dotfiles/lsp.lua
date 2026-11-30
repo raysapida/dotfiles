@@ -3,7 +3,7 @@ local capabilities = require('cmp_nvim_lsp').default_capabilities()
 vim.lsp.config('pyright', { capabilities = capabilities })
 vim.lsp.enable('pyright')
 
-require("dap-python").setup("/opt/homebrew/bin/python3")
+require("dap-python").setup(vim.fn.exepath("python3"))
 
 vim.lsp.config('ruby_lsp', {
   root_dir = function(bufnr, on_dir)

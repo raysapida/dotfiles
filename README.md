@@ -35,6 +35,16 @@ instead of running the full bootstrap.
 For the `raymond` Mac, start with the [destination handoff](docs/other-mac-upgrade.md),
 which separates portable steps from this Mac's local activation records.
 
+## Arch Linux (Omarchy)
+
+On Arch, run `bash linux_setup.sh` from the checkout instead. It installs the
+packages in `arch-packages.txt` with pacman and `aur-packages.txt` with yay,
+moves any file rcup would replace (including Omarchy's LazyVim config and
+`~/.config/tmux/tmux.conf`) into `~/.dotfiles-backup/<timestamp>/`, links the
+dotfiles, installs the mise runtimes and plugin managers, and switches the login
+shell to zsh (skip that with `--no-chsh`). It uses `sudo` from a terminal and
+`pkexec` otherwise. Re-running it is safe.
+
 ## Shared development tools
 
 `Brewfile` lists the shared command-line tools. To install missing tools on an

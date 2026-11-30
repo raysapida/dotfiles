@@ -18,7 +18,7 @@ This repository is public. Treat every commit, including its message and author 
 ## Setup / Installation
 
 ```sh
-# Install dependencies (run mac_setup.sh for full setup)
+# Install dependencies (run mac_setup.sh for full setup, or linux_setup.sh on Arch)
 brew install rcm neovim tmux the_silver_searcher
 
 # Symlink dotfiles into $HOME

@@ -1,0 +1,39 @@
+# Arch Linux packages for linux_setup.sh (the Brewfile equivalent).
+# One package per line; comments and blank lines are ignored.
+
+# Core tools (Brewfile)
+neovim
+tmux
+python
+ripgrep
+the_silver_searcher
+fzf
+jq
+github-cli
+unison
+zsh
+git
+curl
+ctags
+
+# Terminal apps (Brewfile)
+btop
+yazi
+lazygit
+lazydocker
+
+# Build dependencies for the runtimes in config/mise/config.toml
+base-devel
+openssl
+libyaml
+libffi
+zlib
+readline
+gmp
+ncurses
+unzip
+jdk-openjdk
+
+# Used by zshrc aliases
+python-pygments
+libnotify
