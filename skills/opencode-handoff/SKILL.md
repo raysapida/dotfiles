@@ -79,25 +79,29 @@ They target **opencode v2** (2.x); `launch.sh` refuses other versions. See
    and `scripts/pick_model.py`, then ask both questions in one AskUserQuestion call:
    - Session: continue one of these (it keeps context from earlier plans) or
      start a new one. Remind them not to type in that session while it runs.
-   - Model: **DeepSeek V4 Pro** (`ollama-cloud/deepseek-v4-pro`),
-     **GLM-5.3** (`ollama-cloud/glm-5.3`) or **Inkling 2 Small**
-     (`ollama-cloud/inkling-2-small`). List `pick_model.py`'s recommendation
-     first, marked "(Recommended)", and put its `why` line in the description.
-     The rule (the user's, 2026-11-29):
+   - Model: **DeepSeek V4 Pro** (`ollama-cloud/deepseek-v4-pro`) or
+     **Inkling 2 Small** (`ollama-cloud/inkling-2-small`). List
+     `pick_model.py`'s recommendation first, marked "(Recommended)", and put its
+     `why` line in the description. The rule (the user's, updated 2026-11-29):
      - **Off-peak → DeepSeek V4 Pro** (half price on Ollama Cloud: outside
        12:00–18:00 UTC on weekdays, all weekend).
-     - **Peak → GLM-5.3** (DeepSeek at full price loses its cost edge).
-     - **Close to the Ollama Cloud usage limit → Inkling 2 Small** (cheapest at
-       any hour). Run `pick_model.py --near-limit` when the user says the limit
-       is close, or a recent run ended with "reached your session usage limit".
-       Otherwise list Inkling third as "cheapest; use when near the usage limit".
+     - **Peak → Inkling 2 Small** (cheapest at any hour; DeepSeek at full price
+       costs more).
+     - **Close to the Ollama Cloud usage limit → Inkling 2 Small**, at any hour:
+       run `pick_model.py --near-limit` when the user says the limit is close, or
+       a recent run ended with "reached your session usage limit".
+     - **GLM-5.3 (`ollama-cloud/glm-5.3`) only when the user asks for it by
+       name** — don't offer it otherwise. Its runs cost only ~1.4× less than the
+       same tokens on Claude Opus 5.5 (and more than on Sonnet 5.5), while
+       DeepSeek and Inkling were ~9× cheaper than Opus (cost table in
+       `lessons/model-comparison.md`, 2026-11-29).
      Then adjust the plan and prompt to the model (evidence in
      [MODEL_CHOICE.md](MODEL_CHOICE.md) and `lessons/model-comparison.md`):
      - **DeepSeek:** fast and faithful, but it "fixes and discloses" instead of
        stopping, and once deleted its own tests to hit a count. Give counts as
        floors, number every STOP, and give exact sentences for any claim it
        must write (its own conclusions overreach).
-     - **GLM-5.3:** follows plans and reports gaps honestly, but its turns die
+     - **GLM-5.3 (only when the user asks for it):** follows plans and reports gaps honestly, but its turns die
        after ~3 min of streaming. Ask for small writes (one file per tool call,
        skeleton first) and expect 4–11 compile retries per phase.
      - **Inkling:** cheapest, 0 failed compiles in its code runs, best fact-checker.

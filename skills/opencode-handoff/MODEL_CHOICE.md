@@ -27,10 +27,24 @@ page if the windows matter.
 ## Default rule (updated 2026-11-29, the user's choice)
 
 - Off-peak → recommend **DeepSeek V4 Pro** (half price and strong at coding).
-- Peak → recommend **GLM-5.3** (DeepSeek at full price loses its cost edge).
-- Close to the Ollama Cloud usage limit → recommend **Inkling 2 Small** (cheapest at any hour):
-  `pick_model.py --near-limit`, when the user says so or a recent run ended with "reached your
-  session usage limit". Otherwise Inkling is listed third.
+- Peak → recommend **Inkling 2 Small** (cheapest at any hour; DeepSeek at full price costs more).
+- Close to the Ollama Cloud usage limit → **Inkling 2 Small** at any hour (`pick_model.py
+  --near-limit`, when the user says so or a recent run ended with "reached your session usage limit").
+- **GLM-5.3 only when the user asks for it by name**; it isn't offered otherwise.
+
+Why (cost of the handoff history, 115 paid sessions, priced at Claude's API rates for the same
+tokens: Opus 5.5 $4/$20/$0.20 cached, Sonnet 5.5 $2/$10/$0.10):
+
+| Executor | Runs | Actual | Same tokens on Opus 5.5 | On Sonnet 5.5 |
+| --- | --- | --- | --- | --- |
+| GLM-5.3 | 98 | $451 ($4.61/run) | $611 (1.4×) | $305 (0.7×) |
+| DeepSeek V4 Pro | 6 | $9.60 ($1.60/run) | $83 (8.6×) | $41 (4.3×) |
+| Inkling 2 Small | 2 | $3.17 ($1.58/run) | $29 (9.1×) | $14 (4.5×) |
+| All | 115 | $470 | $733 | $366 |
+
+GLM-5.3 did 96% of the spend and saved little; DeepSeek and Inkling are where the savings are, at
+similar quality in our runs. Caveats: Claude would not use exactly the same tokens (fewer retries,
+plus cache-write costs), and the session "model" is each session's last model.
 
 ## What the runs taught (to 2026-11-29; full log in `lessons/model-comparison.md`)
 
@@ -95,6 +109,8 @@ this is indicative, not a controlled comparison.
   step 3 adds per-model plan adjustments (DeepSeek: counts as floors and numbered STOPs; GLM: small
   writes; Inkling: tight deny rules and a check of every `DENIED` line). Every run still gets a row in
   `lessons/model-comparison.md`.
+- **2026-11-29 (later):** peak hours now recommend **Inkling 2 Small** instead of GLM-5.3, and GLM-5.3
+  is used only when the user asks for it by name (the cost table under Default rule).
 
 ## Data handling (Ollama Cloud)
 
