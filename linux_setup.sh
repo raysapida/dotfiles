@@ -8,7 +8,7 @@
 # ~/.dotfiles-backup/<timestamp>/, keeping its path relative to $HOME.
 #
 # Options:
-#   --no-chsh   keep the current login shell instead of switching to zsh
+#   --no-chsh   skip switching the login shell and Foot to zsh
 
 set -euo pipefail
 
@@ -133,13 +133,32 @@ zsh -ic exit
 nvim --headless "+Lazy! restore" +qa
 
 # ----------------------------------------------------------------------
-# Login shell
+# Login shell and Foot
 # ----------------------------------------------------------------------
 zsh_path="$(command -v zsh)"
 current_shell="$(getent passwd "$USER" | cut -d: -f7)"
 if [ "$change_shell" = 1 ] && [ "$current_shell" != "$zsh_path" ]; then
   "${as_root[@]}" chsh -s "$zsh_path" "$USER"
   echo "Login shell changed to $zsh_path; log out and back in to use it."
+fi
+
+# Foot prefers the inherited SHELL over the account's login shell. Set
+# its shell explicitly so new windows work even in the current desktop session.
+if [ "$change_shell" = 1 ] && command -v foot >/dev/null 2>&1; then
+  foot_config="${XDG_CONFIG_HOME:-$HOME/.config}/foot/foot.ini"
+  foot_shell_setting="$(printf '[main]\nshell=%s\n' "$zsh_path")"
+  if [ ! -f "$foot_config" ] || [ "$(tail -n 2 "$foot_config")" != "$foot_shell_setting" ]; then
+    mkdir -p "$(dirname "$foot_config")"
+    if [ -f "$foot_config" ]; then
+      # Keep a unique copy, including on setups repeated within one second.
+      foot_backup_dir="$(mktemp -d "$(dirname "$foot_config")/foot-backup.XXXXXX")"
+      cp -p "$foot_config" "$foot_backup_dir/foot.ini"
+      echo "Backed up Foot configuration to $foot_backup_dir/foot.ini"
+    fi
+    # Put this after any existing includes so they cannot override it.
+    printf '\n%s\n' "$foot_shell_setting" >> "$foot_config"
+    echo "New Foot windows will use $zsh_path."
+  fi
 fi
 
 if [ -d "$backup_dir" ]; then

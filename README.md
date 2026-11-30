@@ -41,8 +41,9 @@ On Arch, run `bash linux_setup.sh` from the checkout instead. It installs the
 packages in `arch-packages.txt` with pacman and `aur-packages.txt` with yay,
 moves any file rcup would replace (including Omarchy's LazyVim config and
 `~/.config/tmux/tmux.conf`) into `~/.dotfiles-backup/<timestamp>/`, links the
-dotfiles, installs the mise runtimes and plugin managers, and switches the login
-shell to zsh (skip that with `--no-chsh`). It uses `sudo` from a terminal and
+dotfiles, installs the mise runtimes and plugin managers, and sets Zsh as the
+login shell and the shell for new Foot windows when Foot is installed. Use
+`--no-chsh` to skip both shell changes. It uses `sudo` from a terminal and
 `pkexec` otherwise. Re-running it is safe.
 
 ## Shared development tools
