@@ -31,9 +31,14 @@ opt.list = true
 opt.listchars = { tab = '»·', trail = '·', nbsp = '·' }
 opt.diffopt:append('vertical')
 
+local has_wayland_clipboard = vim.env.WAYLAND_DISPLAY
+  and vim.env.WAYLAND_DISPLAY ~= ''
+  and vim.fn.executable('wl-copy') == 1
+  and vim.fn.executable('wl-paste') == 1
+
 if vim.fn.has('macunix') == 1 then
   opt.clipboard = 'unnamedplus'
-elseif not vim.env.TMUX or vim.env.TMUX == '' then
+elseif not vim.env.TMUX or vim.env.TMUX == '' or has_wayland_clipboard then
   opt.clipboard:append('unnamedplus')
 end
 

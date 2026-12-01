@@ -1,0 +1,4 @@
+# AUR packages for linux_setup.sh, installed with yay.
+rcm
+urlview
+extract_url

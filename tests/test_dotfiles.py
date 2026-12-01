@@ -269,7 +269,11 @@ class DotfilesTests(unittest.TestCase):
         (home / ".dotfiles").symlink_to(self.checkout, target_is_directory=True)
         self.write(home / ".bun/_bun", "export DOTFILES_BUN_COMPLETION=yes\n")
         result = self.shell('print -r -- "$BUN_INSTALL:$DOTFILES_BUN_COMPLETION:$PATH"',
-                            env=dict(self.env, HOME=str(home), USER="raymond", LOGNAME="raymond"))
+                            env=dict(self.env, HOME=str(home), USER="raymond", LOGNAME="raymond",
+                                     XDG_CONFIG_HOME=str(home / ".config"),
+                                     XDG_DATA_HOME=str(home / ".local/share"),
+                                     XDG_STATE_HOME=str(home / ".local/state"),
+                                     XDG_CACHE_HOME=str(home / ".cache")))
         self.assertEqual(result.stderr, "")
         self.assertIn(str(home / ".bun") + ":yes:", result.stdout)
         self.assertIn(str(home / ".dotfiles/bin"), result.stdout)
