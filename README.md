@@ -46,6 +46,36 @@ login shell and the shell for new Foot windows when Foot is installed. Use
 `--no-chsh` to skip both shell changes. It uses `sudo` from a terminal and
 `pkexec` otherwise. Re-running it is safe.
 
+### Open tmux links in the default browser
+
+The bootstrap installs URLView. Add the following line to `~/.urlview`, or
+replace the existing `COMMAND` line if you already have that file.
+
+```text
+COMMAND xdg-open
+```
+
+Press tmux's prefix (`Ctrl+s`), then `u`. Select a link and press Enter to
+open it in Omarchy's default browser. URLView reads the file each time it opens.
+
+### Enable natural scrolling
+
+For reversed scroll direction on both the mouse and touchpad, add these
+settings to `~/.config/hypr/input.lua`. If you already have an active
+`hl.config` input block, merge these fields into it.
+
+```lua
+hl.config({
+  input = {
+    natural_scroll = true,
+    touchpad = { natural_scroll = true },
+  },
+})
+```
+
+Run `hyprctl reload` and then `hyprctl configerrors` to check that Hyprland
+accepted the change.
+
 ## Shared development tools
 
 `Brewfile` lists the shared command-line tools. To install missing tools on an
