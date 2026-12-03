@@ -17,7 +17,8 @@ Two fixed rules:
 
 Scripts are in `~/.claude/skills/opencode-handoff/scripts/`:
 `sessions.py` (list sessions), `launch.sh` (start a run), `status.py` (check a run),
-`pick_model.py` (recommend a model), `plan_check.sh` (experimental pre-launch plan review).
+`pick_model.py` (recommend a model), `plan_check.sh` (experimental pre-launch plan review),
+`cleanup_volumes.py` (remove the Docker volumes test containers leave behind).
 They target **opencode v2** (2.x); `launch.sh` refuses other versions. See
 [opencode v2 notes](#opencode-v2-notes) for what changed from v1.
 
@@ -56,6 +57,15 @@ They target **opencode v2** (2.x); `launch.sh` refuses other versions. See
      `"*<path>*": "deny"` rule for every secret location. Put `"*"` first
      (the last matching rule wins). To let file tools read one outside folder,
      use `"external_directory": {"*": "deny", "/that/dir/*": "allow"}`.
+   - **For Inkling 2 Small, cap its output tokens** in the same `opencode.json`
+     (or the global one). opencode asks Ollama for `max_tokens` 256000, Inkling
+     allows 131072, and the run fails on its first request with
+     `provider.invalid-request` and 0 tool calls (seen 2026-12-02, opencode 2.4.3).
+     `launch.sh` refuses an Inkling launch without it:
+     ```json
+     "provider": { "ollama-cloud": { "models": { "inkling-2-small": {
+       "limit": { "context": 1048576, "output": 131072 } } } } }
+     ```
    - Make sure nothing else will build, flash, or use shared hardware while it runs.
 2b. **Plan check (EXPERIMENTAL, optional).** Before choosing the session, you
    may have a cheap model read the plan as the executor would:
@@ -152,6 +162,11 @@ They target **opencode v2** (2.x); `launch.sh` refuses other versions. See
      if its condition was too strict, and say so. Then send a continuation that
      states the verified current state and exactly what to do next.
 8. **Review** with [REVIEW.md](REVIEW.md) before telling the user it's done.
+   Afterwards run `scripts/cleanup_volumes.py --log <log>`: your review's test runs leave
+   unnamed Docker volumes too. (`launch.sh` already runs it after each turn, unless given
+   `--keep-volumes`. Testcontainers leaves ~160 MB per Postgres container, ~150 per
+   large test-suite run: 96 GB in one night on 2026-12-02. It removes only unnamed,
+   unused volumes created since the launch; named volumes are never touched.)
    Verify safety-critical claims yourself; don't repeat the agent's report.
    Fix small review findings directly instead of another round trip.
 9. **Record lessons** from the review in `lessons/<project>.md`, following
