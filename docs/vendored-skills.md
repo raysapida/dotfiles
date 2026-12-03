@@ -3,7 +3,8 @@
 Copied from plugin installs and local skill directories so every agent and
 machine can use them through `skills/` and `bin/link-skills`. To update, copy
 the newer upstream `skills/<name>/` directory over the one here and update
-the corresponding provenance entry below.
+the corresponding provenance entry below. Skills listed in `skills/.unlinked`
+are kept and updated here but not linked into agent skill directories.
 
 | Skill | Upstream | Version | Commit | License |
 |-------|----------|---------|--------|---------|

@@ -45,7 +45,7 @@ nvim --headless "+Lazy! install" +qa
 | `eslintrc` | `~/.eslintrc` | ESLint config |
 | `rspec` | `~/.rspec` | RSpec default flags |
 | `bin/tat` | `~/.dotfiles/bin/tat` | Script to attach/create tmux session named after current directory |
-| `bin/link-skills` | `~/.dotfiles/bin/link-skills` | Links each `skills/` entry into `~/.claude/skills` and `~/.agents/skills`; skips conflicts by default, or moves them to a private backup with `--backup-existing` |
+| `bin/link-skills` | `~/.dotfiles/bin/link-skills` | Links each `skills/` entry into `~/.claude/skills` and `~/.agents/skills`; skips names listed in `skills/.unlinked` (removing its own links to them) and conflicts by default, or moves conflicts to a private backup with `--backup-existing` |
 | `antigen.zsh` | `~/antigen.zsh` | Pinned Antigen 2.2.3 (undotted destination in rcrc); provenance in docs/antigen.json |
 
 `bin/` is on `$PATH` via `zshrc`.

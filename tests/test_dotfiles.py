@@ -97,8 +97,41 @@ class DotfilesTests(unittest.TestCase):
         self.assertEqual(metadata["source"], "https://raw.githubusercontent.com/zsh-users/antigen/v"
                          + metadata["version"] + "/bin/antigen.zsh")
 
+    def unlinked_skills(self):
+        path = self.checkout / "skills/.unlinked"
+        lines = path.read_text().splitlines() if path.exists() else []
+        return {line.split("#")[0].strip() for line in lines} - {""}
+
+    def linkable_skills(self):
+        unlinked = self.unlinked_skills()
+        return sorted(p.parent.name for p in (self.checkout / "skills").glob("*/SKILL.md")
+                      if p.parent.name not in unlinked)
+
+    def test_link_skills_skips_and_removes_unlinked_skills(self):
+        skills = self.checkout / "skills"
+        (skills / "tracked-skill").mkdir()
+        (skills / "tracked-skill/SKILL.md").write_text("---\nname: tracked-skill\n---\n")
+        (skills / "parked-skill").mkdir()
+        (skills / "parked-skill/SKILL.md").write_text("---\nname: parked-skill\n---\n")
+        (skills / ".unlinked").write_text("# comment\nparked-skill  # trailing comment\n")
+        claude = self.home / ".claude/skills"
+        agents = self.home / ".agents/skills"
+        claude.mkdir(parents=True)
+        agents.mkdir(parents=True)
+        (claude / "parked-skill").symlink_to("../../.dotfiles/skills/parked-skill")
+        (agents / "parked-skill").mkdir()  # not ours: must survive
+
+        result = self.run_command([str(self.checkout / "bin/link-skills")])
+        self.assertIn("unlinked " + str(claude / "parked-skill"), result.stdout)
+        self.assertFalse((claude / "parked-skill").exists() or (claude / "parked-skill").is_symlink())
+        self.assertTrue((agents / "parked-skill").is_dir() and not (agents / "parked-skill").is_symlink())
+        for dest in [claude, agents]:
+            self.assertEqual(str((dest / "tracked-skill").readlink()), "../../.dotfiles/skills/tracked-skill")
+        again = self.run_command([str(self.checkout / "bin/link-skills")])
+        self.assertEqual(again.stdout, "")
+
     def test_link_skills_creates_relative_links_and_preserves_existing(self):
-        skills = sorted(p.parent.name for p in (self.checkout / "skills").glob("*/SKILL.md"))
+        skills = self.linkable_skills()
         self.assertTrue(skills)
         kept = self.home / ".agents/skills" / skills[0]
         kept.mkdir(parents=True)
@@ -119,7 +152,7 @@ class DotfilesTests(unittest.TestCase):
         self.assertEqual(again.stdout, "")
 
     def test_link_skills_backup_migration_preserves_files_and_symlinks(self):
-        names = sorted(p.parent.name for p in (self.checkout / "skills").glob("*/SKILL.md"))
+        names = self.linkable_skills()
         agents = self.home / ".agents/skills"
         agents.mkdir(parents=True)
         directory, file, relative, dangling = [agents / name for name in names[:4]]
