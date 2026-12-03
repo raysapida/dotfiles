@@ -1,14 +1,23 @@
--- Read-only viewer for pr-review finding windows: the user's normal nvim config, minus
--- language servers, plus the finding's note.
+-- nvim init for pr-review finding windows: the user's normal config, minus language servers,
+-- plus the finding's note, live reloads, and (in the right pane) a refreshing branch diff.
 --
 -- Language servers are off because ruby-lsp in particular answers requests nvim has already
 -- dropped, which surfaces as `LSP[ruby_lsp]: Error NO_RESULT_CALLBACK_FOUND` and a stall.
 --
--- The note (PR_REVIEW_NOTE: title line, then body) is shown with built-ins only:
---   * a diagnostic under each flagged line (virtual lines + sign, coloured by severity)
---   * a floating box at the top right, opened on the left pane at startup
---   <leader>? / :Note toggles the box, <Esc> closes it, <leader>R / :Review opens the full
---   report (PR_REVIEW_REPORT) in a new tab.
+-- Environment (set by review-windows.sh):
+--   PR_REVIEW_NOTE      note file: title line, then body
+--   PR_REVIEW_SEVERITY  Critical | Required | Optional | Consider | Nit | FYI
+--   PR_REVIEW_REPORT    the saved report, for <leader>R / :Review
+--   PR_REVIEW_REPO, PR_REVIEW_MERGE_BASE, PR_REVIEW_PATH, PR_REVIEW_PAT
+--                       right pane only: what to diff, and the flagged line's text to find
+--
+-- The left pane edits the real working file. Several windows may hold the same file, each in
+-- its own nvim: unmodified buffers reload when another one saves (autoread + checktime), and
+-- nvim's own "changed since reading" prompt guards a write over someone else's.
+--
+-- Keys, in either pane: <leader>? / :Note toggles the note box, <Esc> closes it,
+-- <leader>R / :Review opens the full report in a tab. Right pane: :DiffRefresh (it also
+-- refreshes whenever it gains focus).
 local init = vim.fn.stdpath('config') .. '/init.lua'
 if vim.fn.filereadable(init) == 1 then
   vim.cmd('source ' .. vim.fn.fnameescape(init))
@@ -24,8 +33,17 @@ vim.api.nvim_create_autocmd('LspAttach', {
   end,
 })
 
+-- Pick up saves made in the other windows' nvims.
+vim.o.autoread = true
+vim.api.nvim_create_autocmd({ 'FocusGained', 'BufEnter', 'CursorHold' }, {
+  callback = function()
+    if vim.fn.getcmdwintype() == '' and vim.bo.buftype == '' then vim.cmd('silent! checktime') end
+  end,
+})
+
 -- Defined even without a note so the -c calls never error.
 function _G.PrReviewNote() end
+function _G.PrReviewDiffPane() end
 
 local note_file = vim.env.PR_REVIEW_NOTE
 if not note_file or note_file == '' or vim.fn.filereadable(note_file) == 0 then
@@ -45,6 +63,7 @@ local title = raw[1] or 'pr-review'
 local body = vim.list_slice(raw, 2)
 
 local ns = vim.api.nvim_create_namespace('pr_review')
+local anchor_ns = vim.api.nvim_create_namespace('pr_review_anchor')
 -- Only this namespace: whatever the user's config does for other diagnostics stays as is.
 vim.diagnostic.config({
   virtual_lines = true, virtual_text = false, underline = false, signs = true,
@@ -133,10 +152,11 @@ vim.keymap.set('n', '<Esc>', function()
   vim.cmd('nohlsearch')
 end, { desc = 'pr-review: close the note' })
 
---- Put the note under `lines` (1-based) of the current buffer; open the float when asked.
--- Wrapped to the narrowest window showing the buffer, and re-wrapped on resize: the left pane
--- starts full width and only halves when tmux splits the diff pane in beside it.
-local placed -- { buf, lines }
+-- The note sits on extmarks, so it follows the flagged line through edits and reloads, and is
+-- re-wrapped to the narrowest window showing the buffer whenever the layout changes (the left
+-- pane starts full width and only halves when tmux splits the diff pane in beside it).
+local placed -- { buf, marks = { extmark ids } }
+
 local function render()
   if not placed or not vim.api.nvim_buf_is_valid(placed.buf) then return end
   local width = math.huge
@@ -147,16 +167,30 @@ local function render()
   -- Leave room for the number/sign columns and the virtual line's connector.
   local message = table.concat(wrap(body, math.max(30, width - 16)), '\n')
   local diags = {}
-  for _, l in ipairs(placed.lines) do
-    table.insert(diags, { lnum = l - 1, col = 0, severity = severity, source = 'pr-review',
-      message = message })
+  for _, id in ipairs(placed.marks) do
+    local pos = vim.api.nvim_buf_get_extmark_by_id(placed.buf, anchor_ns, id, {})
+    if pos[1] then
+      table.insert(diags, { lnum = pos[1], col = 0, severity = severity, source = 'pr-review',
+        message = message })
+    end
   end
   vim.diagnostic.set(ns, placed.buf, diags)
 end
 
-function _G.PrReviewNote(lines, show_float)
-  placed = { buf = vim.api.nvim_get_current_buf(), lines = lines }
+local function place(buf, lines)
+  vim.api.nvim_buf_clear_namespace(buf, anchor_ns, 0, -1)
+  local count = vim.api.nvim_buf_line_count(buf)
+  placed = { buf = buf, marks = {} }
+  for _, l in ipairs(lines) do
+    local row = math.min(math.max(l, 1), count) - 1
+    table.insert(placed.marks, vim.api.nvim_buf_set_extmark(buf, anchor_ns, row, 0, {}))
+  end
   render()
+end
+
+--- Put the note under `lines` (1-based) of the current buffer; open the float when asked.
+function _G.PrReviewNote(lines, show_float)
+  place(vim.api.nvim_get_current_buf(), lines)
   if show_float then
     -- After startup has drawn the windows, so the float is placed against the final size.
     vim.schedule(open_float)
@@ -169,3 +203,64 @@ vim.api.nvim_create_autocmd({ 'VimResized', 'WinResized' }, {
     if float_win and vim.api.nvim_win_is_valid(float_win) then open_float() end
   end,
 })
+vim.api.nvim_create_autocmd({ 'TextChanged', 'InsertLeave', 'BufReadPost', 'FileChangedShellPost' }, {
+  callback = function(args)
+    if placed and args.buf == placed.buf then render() end
+  end,
+})
+
+--- Right pane: `git diff <merge-base> -- <path>` (branch + any uncommitted edits, so a fix
+--- saved in the left pane shows up here), refreshed on focus, with the note on the change.
+function _G.PrReviewDiffPane()
+  local repo, mb, path = vim.env.PR_REVIEW_REPO, vim.env.PR_REVIEW_MERGE_BASE, vim.env.PR_REVIEW_PATH
+  local pat = vim.trim(vim.env.PR_REVIEW_PAT or '')
+  local buf = vim.api.nvim_get_current_buf()
+  vim.bo[buf].buftype = 'nofile'; vim.bo[buf].bufhidden = 'hide'; vim.bo[buf].swapfile = false
+  vim.api.nvim_buf_set_name(buf, 'diff: ' .. path)
+  vim.bo[buf].filetype = 'diff'
+  vim.wo.number = true; vim.wo.cursorline = true
+
+  local function find_line()
+    if pat == '' then return nil end
+    local p = '\\V' .. vim.fn.escape(pat, '\\')
+    local save = vim.api.nvim_win_get_cursor(0)
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    local row = vim.fn.search('^+\\s\\*' .. p, 'cW')
+    if row == 0 then row = vim.fn.search(p, 'cW') end
+    vim.api.nvim_win_set_cursor(0, save)
+    return row > 0 and row or nil
+  end
+
+  local last
+  local function refresh(first)
+    local out = vim.fn.systemlist({ 'git', '-C', repo, 'diff', mb, '--', path })
+    if vim.v.shell_error ~= 0 then out = { '# git diff failed: ' .. table.concat(out, ' ') } end
+    if #out == 0 then
+      out = { '# ' .. path .. ' is the same as at the branch point: either the finding is about',
+        '# existing code, or your edits have undone what this branch changed here.' }
+    end
+    local text = table.concat(out, '\n')
+    if text == last then return end
+    last = text
+    -- Keep the note's current row if the flagged text no longer matches (e.g. it was fixed).
+    local keep = placed and placed.buf == buf and placed.marks[1]
+      and vim.api.nvim_buf_get_extmark_by_id(buf, anchor_ns, placed.marks[1], {})[1]
+    vim.bo[buf].modifiable = true
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, out)
+    vim.bo[buf].modifiable = false
+    vim.bo[buf].modified = false
+    local row = find_line() or (keep and keep + 1) or 1
+    place(buf, { row })
+    if first then
+      vim.api.nvim_win_set_cursor(0, { math.min(row, #out), 0 })
+      vim.cmd('normal! zz')
+    end
+  end
+
+  refresh(true)
+  vim.api.nvim_create_user_command('DiffRefresh', function() refresh(false) end,
+    { desc = 'pr-review: re-run the branch diff for this file' })
+  vim.api.nvim_create_autocmd({ 'FocusGained', 'BufEnter' }, {
+    buffer = buf, callback = function() refresh(false) end,
+  })
+end
