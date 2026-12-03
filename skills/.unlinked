@@ -1,0 +1,18 @@
+# Skills kept in this repo but not linked by bin/link-skills, one name per line.
+# link-skills removes its own existing links to these; other entries are left alone.
+# Delete a line and rerun bin/link-skills to link the skill again.
+amazon-bedrock
+aws-ai-ml
+aws-auth
+aws-blocks
+aws-cdk
+aws-containers
+aws-investigation
+aws-messaging-and-streaming
+aws-observability
+aws-sdk-js-v3-usage
+aws-sdk-python-usage
+aws-sdk-swift-usage
+aws-storage
+aws-well-architected-review
+launch-with-aws

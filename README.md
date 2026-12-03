@@ -157,7 +157,9 @@ points to its directory under `~/.dotfiles/skills/`. Shared entries use
 `~/.agents/skills/`, and Claude Code entries use `~/.claude/skills/`.
 These links are managed separately from rcm: run `bin/link-skills` after cloning
 (and after adding a skill) to create any missing ones. It never replaces existing
-entries. Synced skills stay with their installer. Skills copied from plugins are
+entries. Skills named in `skills/.unlinked` stay in the repo but are not linked,
+and `bin/link-skills` removes its own existing links to them; delete a name from
+that list and rerun to link it again. Synced skills stay with their installer. Skills copied from plugins are
 listed with their upstream sources in [docs/vendored-skills.md](docs/vendored-skills.md).
 
 To migrate a machine that already has standalone skills or older symlinks, run:
