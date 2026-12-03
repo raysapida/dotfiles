@@ -328,6 +328,7 @@ class DotfilesTests(unittest.TestCase):
             self.skipTest("tmux is required")
         # Stub TPM so restore/background plugins cannot touch real sessions.
         self.write(self.home / ".tmux/plugins/tpm/tpm", "#!/bin/sh\nexit 0\n", executable=True)
+        self.stub("omarchy", "print('light')")
         socket = str(self.work / "test.sock")
         command = [TMUX, "-S", socket]
         self.addCleanup(lambda: subprocess.run(command + ["kill-server"],
@@ -335,12 +336,11 @@ class DotfilesTests(unittest.TestCase):
         self.run_command(command + ["-f", str(self.checkout / "tmux.conf"),
                                     "new-session", "-d", "-s", "dotfiles-test", "/bin/sleep 120"])
         for option, expected in [("prefix", "C-s"), ("mouse", "on"), ("focus-events", "on"),
-                                 ("allow-passthrough", "on")]:
+                                 ("allow-passthrough", "on"), ("@tmux-gruvbox", "light")]:
             self.assertEqual(self.run_command(command + ["show-options", "-gv", option]).stdout.strip(), expected)
         self.assertIn("sync-theme", self.run_command(command + ["list-keys", "-T", "prefix", "T"]).stdout)
         # A real plugin command must inherit this server's socket as well.
-        self.stub("defaults", "print('Dark')")
-        self.stub("pgrep", "sys.exit(1)")
+        self.stub("omarchy", "print('dark')")
         plugin = self.home / ".tmux/plugins/tmux-gruvbox/gruvbox-tpm.tmux"
         self.write(plugin, '#!/bin/sh\nsocket=$("' + TMUX + '" display-message -p "#{socket_path}")\n'
                    '"' + TMUX + '" set -g @dotfiles-test-socket "$socket"\n', executable=True)

@@ -56,6 +56,7 @@ def main():
         commands = work / "commands"
         commands.mkdir()
         for name, script in {"defaults": "echo Dark", "git": "exit 99",
+                             "omarchy": 'test "$*" = "theme color mode" && echo "${TEST_THEME_MODE:-light}"',
                              "osascript": "exit 99", "tmux": "exit 99"}.items():
             path = commands / name
             path.write_text("#!/bin/sh\n" + script + "\n")
@@ -129,6 +130,14 @@ local ok, err = xpcall(function()
     assert(sync_calls == 1, 'startup should sync the theme once')
     vim.api.nvim_exec_autocmds('FocusGained', {})
     assert(sync_calls == 1, 'unchanged appearance should not sync again')
+  else
+    assert(vim.o.background == 'light', 'startup should use the Omarchy theme mode')
+    vim.env.TEST_THEME_MODE = 'dark'
+    vim.api.nvim_exec_autocmds('FocusGained', {})
+    assert(vim.o.background == 'dark', 'focus should pick up an Omarchy theme change')
+    vim.env.TEST_THEME_MODE = 'unknown'
+    vim.api.nvim_exec_autocmds('FocusGained', {})
+    assert(vim.o.background == 'dark', 'unknown theme mode should preserve the current background')
   end
   assert(vim.v.errmsg == '', vim.v.errmsg)
   assert(#errors == 0, table.concat(errors, '\\n'))

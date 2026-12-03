@@ -1,6 +1,6 @@
 # dotfiles
 
-Shared macOS configuration for Zsh, tmux and Neovim, linked with
+Shared macOS and Arch Linux configuration for Zsh, tmux and Neovim, linked with
 [rcm](https://github.com/thoughtbot/rcm). mise manages language runtimes,
 Antigen manages shell plugins, TPM manages tmux plugins, and lazy.nvim manages
 Neovim plugins.
@@ -45,6 +45,20 @@ dotfiles, installs the mise runtimes and plugin managers, and sets Zsh as the
 login shell and the shell for new Foot windows when Foot is installed. Use
 `--no-chsh` to skip both shell changes. It uses `sudo` from a terminal and
 `pkexec` otherwise. Re-running it is safe.
+
+### Match the Omarchy theme mode
+
+Neovim selects light or dark Gruvbox on startup and checks again when it
+regains focus. tmux selects the mode when it loads its configuration.
+Press `Ctrl+s` then `Shift+t` inside tmux to update the current server after
+a desktop theme change.
+
+For automatic updates on the default tmux server, install a theme hook.
+Run the command again if the shared script changes, since Omarchy installs a copy.
+
+```sh
+omarchy hook install theme-set "$HOME/.dotfiles/bin/sync-theme"
+```
 
 ### Open tmux links in the default browser
 
