@@ -321,6 +321,7 @@ export PATH="$HOME/.local/bin:$PATH"
 export BUN_INSTALL="$HOME/.bun"
 export PATH="$BUN_INSTALL/bin:$PATH"
 alias oc='ollama launch opencode'
+alias codexw='codex --sandbox workspace-write --ask-for-approval on-request'
 
 # opencode: stop reading ~/.claude/CLAUDE.md and ~/.claude/skills/ as fallbacks.
 # Global rules now live at ~/.config/opencode/AGENTS.md; skills at ~/.agents/skills/.

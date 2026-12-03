@@ -1,17 +1,27 @@
 #!/bin/bash
-# Sync macOS appearance to the current tmux server and an already running iTerm2.
+# Sync desktop appearance to the current tmux server and, on macOS, iTerm2.
 # Outside tmux, use its default server. Never start a server or a terminal app.
 
 set -euo pipefail
 
-command -v defaults >/dev/null 2>&1 || exit 0
-appearance=$(defaults read -g AppleInterfaceStyle 2>/dev/null || true)
-if [ "$appearance" = Dark ]; then
-  tmux_theme=dark
-  iterm_preset="Gruvbox Dark"
+iterm_preset=
+if command -v defaults >/dev/null 2>&1; then
+  appearance=$(defaults read -g AppleInterfaceStyle 2>/dev/null || true)
+  if [ "$appearance" = Dark ]; then
+    tmux_theme=dark
+    iterm_preset="Gruvbox Dark"
+  else
+    tmux_theme=light
+    iterm_preset="Gruvbox Light"
+  fi
+elif command -v omarchy >/dev/null 2>&1; then
+  tmux_theme=$(omarchy theme color mode 2>/dev/null) || exit 0
+  case "$tmux_theme" in
+    light|dark) ;;
+    *) exit 0 ;;
+  esac
 else
-  tmux_theme=light
-  iterm_preset="Gruvbox Light"
+  exit 0
 fi
 
 tmux_cmd=(tmux)
@@ -32,7 +42,7 @@ if command -v tmux >/dev/null 2>&1 && "${tmux_cmd[@]}" list-sessions >/dev/null 
   fi
 fi
 
-if command -v osascript >/dev/null 2>&1 && pgrep -xq iTerm2; then
+if [ -n "$iterm_preset" ] && command -v osascript >/dev/null 2>&1 && pgrep -xq iTerm2; then
   osascript - "$iterm_preset" <<'APPLESCRIPT'
 on run argv
   set presetName to item 1 of argv
