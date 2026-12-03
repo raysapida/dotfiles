@@ -4,10 +4,12 @@
 # usage: launch.sh --dir PROJECT_DIR --prompt ABS_PROMPT_FILE
 #                  (--session SESSION_ID | --new "Session title")
 #                  [--model provider/model] [--log LOG_FILE] [--no-permission-check]
-#                  [--agent NAME] [--archived]
+#                  [--agent NAME] [--archived] [--keep-volumes]
 #
 # --agent picks an opencode agent (plan_check.sh uses "plan"); --archived keeps
-# the session out of session lists.
+# the session out of session lists. After the turn ends, cleanup_volumes.py removes the
+# unnamed, unused Docker volumes created since the launch (Testcontainers leaves ~160 MB
+# per Postgres container); --keep-volumes skips that.
 #
 # Needs opencode v2, and a project opencode.json that denies work outside the
 # project (checked before launch; see SKILL.md step 2).
@@ -16,7 +18,9 @@
 # first line printed is the log path; pass it to status.py.
 set -u
 
-DIR="" PROMPT="" SESSION="" TITLE="" MODEL="" LOG="" NO_PERM_CHECK=0
+DIR="" PROMPT="" SESSION="" TITLE="" MODEL="" LOG="" NO_PERM_CHECK=0 KEEP_VOLUMES=0
+START_ISO=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)
+HERE=$(cd "$(dirname "$0")" && pwd)
 EXTRA=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -29,6 +33,7 @@ while [ $# -gt 0 ]; do
     --model) MODEL="$2"; shift 2 ;;
     --log) LOG="$2"; shift 2 ;;
     --no-permission-check) NO_PERM_CHECK=1; shift ;;
+    --keep-volumes) KEEP_VOLUMES=1; shift ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -85,6 +90,32 @@ if not (ext_ok and sh_ok):
           "permission.shell must deny '*../*'", file=sys.stderr)
     sys.exit(1)
 EOF
+
+# Inkling 2 Small: opencode (2.4.3, 2026-12-02) asks Ollama for max_tokens 256000, but the
+# model allows 131072, so the first request fails (provider.invalid-request) and the run
+# ends with 0 tool calls. Require an output cap in the project's or the global config.
+if [ "${MODEL##*/}" = "inkling-2-small" ]; then
+  python3 - "$DIR" <<'EOF' || fail "add the Inkling output cap (SKILL.md step 2) to $DIR/opencode.json"
+import json, os, re, sys
+for p in (os.path.join(sys.argv[1], "opencode.json"), os.path.join(sys.argv[1], "opencode.jsonc"),
+          os.path.expanduser("~/.config/opencode/opencode.json"),
+          os.path.expanduser("~/.config/opencode/opencode.jsonc")):
+    if not os.path.exists(p):
+        continue
+    try:
+        cfg = json.loads(re.sub(r"^\s*//.*$", "", open(p).read(), flags=re.M))
+    except ValueError:
+        continue
+    out = (((cfg.get("provider") or {}).get("ollama-cloud") or {}).get("models") or {}) \
+        .get("inkling-2-small", {}).get("limit", {}).get("output")
+    if isinstance(out, int) and out <= 131072:
+        sys.exit(0)
+print('launch.sh: inkling-2-small needs "provider": {"ollama-cloud": {"models": {"inkling-2-small": '
+      '{"limit": {"context": 1048576, "output": 131072}}}}} in the project or global opencode.json',
+      file=sys.stderr)
+sys.exit(1)
+EOF
+fi
 
 if [ -z "$LOG" ]; then
   mkdir -p "$HOME/.cache/opencode-handoff"
@@ -143,3 +174,5 @@ while :; do
   echo "EXIT $?" >> "$LOG"
   break
 done
+
+[ "$KEEP_VOLUMES" = 1 ] || python3 "$HERE/cleanup_volumes.py" --since "$START_ISO" >> "$LOG" 2>&1
