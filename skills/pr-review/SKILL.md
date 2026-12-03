@@ -1,6 +1,6 @@
 ---
 name: pr-review
-description: Reviews the current branch against a base branch you name (develop, main, master…) as a pull request would see it — `git diff base...HEAD` — along four axes (Correctness, Security, Standards, Spec), with severities, a verdict, and a capped one-line-per-finding report. Remembers the previous review of the branch so a re-run reports what was fixed, what is new and what regressed. Use when the user runs /pr-review, or asks to review their branch or PR against develop/main/master before opening or merging it.
+description: Reviews the current branch against a base branch you name (develop, main, master…) as a pull request would see it — `git diff base...HEAD` — along four axes (Correctness, Security, Standards, Spec), with severities, a verdict, and a capped one-line-per-finding report. Remembers the previous review of the branch so a re-run reports what was fixed, what is new and what regressed, and inside tmux opens a window per finding (file + branch diff). Use when the user runs /pr-review, or asks to review their branch or PR against develop/main/master before opening or merging it.
 ---
 
 # pr-review
@@ -129,6 +129,54 @@ Correctness N (worst: …) · Security N · Standards N · Spec N
 ```
 
 Don't rerank across axes; each axis keeps its own section so one can't mask another.
+
+## 9. Finding windows (tmux)
+
+Skip silently when `$TMUX` is empty or no finding has a `path:line`.
+
+Write one line per finding, in report order, to
+`$(git rev-parse --git-common-dir)/pr-review/<branch-with-slashes-as-dashes>.findings.tsv`
+(overwrite). Nine TAB-separated fields, none empty (`-` for "none"), no tabs inside a field:
+
+```
+<severity>	<axis>	<status>	<slug>	<path>	<line>	<line2>	<problem>	<fix>
+```
+
+- `severity`: `Critical`, `Required`, `Optional`, `Consider`, `Nit` or `FYI`.
+- `axis`: `Correctness`, `Security`, `Standards` or `Spec`. `status`: `new`, `still open`, `regressed`.
+- `slug`: 2–3 kebab-case words naming the problem (`uploads-volume`, `proxy-port-80`). It
+  becomes the window name after a severity letter (`X` Critical, `R`, `O`, `C` Consider, `N`, `F`).
+- `path` relative to the repo root; `line` numbered as at `HEAD`, as in the report.
+- `line2`: a second place in the **same** file (e.g. Duplicated Code), shown side by side; else `-`.
+  A finding citing two files gets one row per file, slugs suffixed `-a`/`-b`.
+- `problem` and `fix`: the report line's two halves, written out in full sentences. This is
+  where the one-line budget relaxes: name the mechanism and the consequence, and cite related
+  `path:line`s, so the note makes sense on its own next to the code.
+
+Then run:
+
+```bash
+~/.agents/skills/pr-review/scripts/review-windows.sh --background [--worktree] <base> <tsv>
+```
+
+with the same `<base>` the review used (e.g. `origin/develop` when the local base was stale),
+and `--worktree` only if the review covered uncommitted changes. Each window shows:
+
+- **Left:** the file in read-only nvim at the line. **Right:** `git diff <base>...HEAD -- <file>`,
+  at that change.
+- The note under the flagged line in both panes, as an inline diagnostic coloured by severity,
+  plus a floating box at the top right of the left pane (not opened for side-by-side windows).
+- In either pane: `<leader>?` (or `:Note`) toggles the box, `Esc` closes it, and `<leader>R` (or
+  `:Review`) opens the saved report in a new tab, at this finding.
+
+nvim starts with `scripts/viewer_init.lua`: the user's config with language servers off
+(ruby-lsp otherwise stalls on `NO_RESULT_CALLBACK_FOUND`), plus the note display, which uses
+built-ins only. A re-run replaces this branch's windows and touches no others. Rows with the
+wrong number of fields are skipped with a `warning:` on stderr; fix the TSV and re-run.
+
+Add one line under the report: how many windows opened, their index range, and the keys
+(`<leader>?` note, `<leader>R` report, `:q` in both panes closes one). Don't paste the script's
+per-window output.
 
 ## Afterwards
 
