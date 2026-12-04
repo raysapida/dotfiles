@@ -8,7 +8,7 @@
 #                          (line2 given → the file twice, side by side, one per line)
 #                   right: git diff <merge-base> -- <file>: the branch plus any uncommitted
 #                          edits, refreshed when the pane gains focus, cursor on the change
-#   last window   lazygit: lazygit + the whole PR diff, via the branch-diff skill (if present)
+#   last window   lazygit: lazygit alone, in diff mode vs <base>, via the branch-diff skill (if present)
 # The finding's note is shown in both panes as a diagnostic under the flagged line, coloured by
 # severity, and on the left also in a floating box. Keys: <leader>? toggles the box, <Esc>
 # closes it, <leader>R opens the report in a tab (see viewer_init.lua).
@@ -153,14 +153,18 @@ while IFS=$'\t' read -r sev axis status slug path line line2 problem fix || [ -n
   echo "$name  $loc$moved"
 done < "$findings"
 
-# Overview: lazygit and the whole PR diff, from the branch-diff skill, as the last window.
+# Overview: lazygit in diff mode, from the branch-diff skill, alone in the last window.
 lazygit_note=""
 branch_diff="$here/../../branch-diff/scripts/branch-diff.sh"
 if [ -n "$branch" ] && [ -x "$branch_diff" ] && command -v lazygit >/dev/null; then
   pane=$(tmux list-panes -t "$first" -F '#{pane_id}' | head -1)
   if out=$(TMUX_PANE=$pane "$branch_diff" -C "$repo" --background "$base" "$branch" 2>&1); then
     win=$(printf '%s\n' "$out" | sed -n "s/^opened window '\(.*\)' in session.*/\1/p")
-    if [ -n "$win" ]; then tmux rename-window -t "=$new:=$win" lazygit 2>/dev/null || true; fi
+    if [ -n "$win" ]; then
+      tmux rename-window -t "=$new:=$win" lazygit 2>/dev/null || true
+      # Only lazygit: drop branch-diff's whole-diff pane (each finding window has its own diff).
+      tmux kill-pane -a -t "=$new:=lazygit.{top-left}" 2>/dev/null || true
+    fi
   fi
   printf '%s\n' "$out" | grep '^warning:' >&2 || true
 else
