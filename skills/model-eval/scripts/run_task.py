@@ -19,7 +19,7 @@ import sys
 
 import eval_lib as lib
 
-LAUNCH = os.path.expanduser("~/.claude/skills/opencode-handoff/scripts/launch.sh")
+LAUNCH = os.path.join(lib.HANDOFF, "launch.sh")
 
 
 def arg(name):

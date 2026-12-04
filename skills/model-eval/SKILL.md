@@ -48,15 +48,18 @@ READMEs for projects and tasks are written by hand (start from `templates/`); ev
 ## Run a task
 
 ```sh
-cd ~/.claude/skills/model-eval/scripts
+cd <this skill's folder>/scripts                     # opencode-handoff is its sibling: ../../opencode-handoff
 df -h ~ | tail -1                                   # want >= 20 GB free
-python3 ~/.claude/skills/opencode-handoff/scripts/pick_model.py   # peak hours / model rule
+python3 ../../opencode-handoff/scripts/pick_model.py   # peak hours / model rule
 # start ONE run in the background (after the user said yes):
 printf 'example-app/phase-3-auth ollama-cloud/glm-5.3\n' > ~/evals/queues/$(date +%F)-<short>.txt
-./queue.sh ~/evals/queues/$(date +%F)-<short>.txt  # run_in_background: runs, scores --clean, summarizes
+./queue.sh ~/evals/queues/$(date +%F)-<short>.txt  # in the background: runs, scores --clean, summarizes
 # progress:
-python3 ~/.claude/skills/opencode-handoff/scripts/status.py "$(ls -t ~/.cache/opencode-handoff/*.log | head -1)"
+python3 ../../opencode-handoff/scripts/status.py "$(ls -t ~/.cache/opencode-handoff/*.log | head -1)"
 ```
+
+Start `queue.sh` with your agent's background option, or in a tmux window or with `&` if it has
+none; a run takes minutes to hours.
 
 `queue.sh` stops and writes `INVALID.md` if the run hit the Ollama usage limit. Without the queue:
 `R=$(python3 run_task.py <project>/<task> --model <m> [--note "why"])`, then `python3 score.py "$R" --clean`.

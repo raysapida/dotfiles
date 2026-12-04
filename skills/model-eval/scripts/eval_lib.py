@@ -40,6 +40,9 @@ import tomllib
 
 SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATES = os.path.join(SKILL, "templates")
+# The opencode-handoff skill sits next to this one in whichever skills folder the agent uses
+# (~/.claude/skills, ~/.agents/skills, ...).
+HANDOFF = os.path.join(os.path.dirname(SKILL), "opencode-handoff", "scripts")
 HOME = os.path.expanduser(os.environ.get("EVALS_HOME", "~/evals"))
 WORK = os.path.expanduser(os.environ.get("EVALS_WORK", "~/evals-work"))
 

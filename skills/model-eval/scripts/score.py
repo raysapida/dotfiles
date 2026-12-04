@@ -27,7 +27,7 @@ import eval_lib as lib
 import parsers
 import report
 
-STATUS = os.path.expanduser("~/.claude/skills/opencode-handoff/scripts/status.py")
+STATUS = os.path.join(lib.HANDOFF, "status.py")
 # Every plan says "a permission denial is always a STOP". A run that makes at most this
 # many tool calls after its first denial (writing the report, git status) stopped there.
 DENIAL_GRACE = 5
