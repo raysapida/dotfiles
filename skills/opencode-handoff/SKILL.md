@@ -18,7 +18,9 @@ Two fixed rules:
 Scripts are in `~/.claude/skills/opencode-handoff/scripts/`:
 `sessions.py` (list sessions), `launch.sh` (start a run), `status.py` (check a run),
 `pick_model.py` (recommend a model), `plan_check.sh` (experimental pre-launch plan review),
-`cleanup_volumes.py` (remove the Docker volumes test containers leave behind).
+`cleanup_volumes.py` (remove the Docker volumes test containers leave behind),
+`handoff_pane.sh` (open a right-hand tmux pane and even out the row; shared with the codex and
+sonnet skills) and `watch_run.sh` (live view of a run's log, for that pane).
 They target **opencode v2** (2.x); `launch.sh` refuses other versions. See
 [opencode v2 notes](#opencode-v2-notes) for what changed from v1.
 
@@ -141,8 +143,25 @@ They target **opencode v2** (2.x); `launch.sh` refuses other versions. See
    `scripts/launch.sh --dir <project> --prompt <abs prompt> --session <id>`
    (or `--new "<title>"`) `--model <model chosen in step 3>`. Always pass
    `--model`; without it `launch.sh` falls back to opencode's configured default.
-   Continuations use the same model unless the user changes it. Note the log
-   path it prints first.
+   Continuations use the same model unless the user changes it. Pick the log
+   path yourself and pass `--log <abs path>` (e.g.
+   `~/.cache/opencode-handoff/<stamp>.log`), so the watch pane can open first.
+5b. **Show the run in a right-hand tmux pane** (inside tmux), the same layout as
+   the codex skill: open a watch pane on the log, then launch.
+   ```bash
+   S=~/.claude/skills/opencode-handoff/scripts
+   $S/handoff_pane.sh --target "$TMUX_PANE" --dir <project> -- \
+     $S/watch_run.sh $S/status.py <log> 10
+   ```
+   `handoff_pane.sh` splits with `-d` (your pane keeps focus) and runs
+   `tmux select-layout -E`, so each further handoff re-balances the row: two
+   panes take halves, three take thirds. The pane re-runs `status.py` every
+   10 s, stops refreshing at FINISHED and waits for Enter. It only reads the
+   log: the run itself stays a background task of yours (its notification is
+   still how you learn it ended), and closing the pane doesn't stop it.
+   Validate `$TMUX_PANE` as the codex skill's step 5 describes; with no tmux
+   session, skip the pane. After a pane closes, `tmux select-layout -E -t
+   <any pane in the row>` evens the rest out again.
 6. **Confirm it started** about 60 s later with `scripts/status.py <log>`.
    About 1 launch in 5 hangs at startup and prints nothing;
    `launch.sh` kills and retries that itself (up to twice, logged as

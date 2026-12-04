@@ -4,7 +4,7 @@
 #
 #   launch.sh --dir <abs project dir> --prompt <abs prompt file> [--resume <session id>]
 #             [--model <alias|id>] [--localhost] [--allow-domain <domain>]...
-#             [--max-budget <usd>] [--name "<title>"]
+#             [--max-budget <usd>] [--name "<title>"] [--log <abs .jsonl path>]
 #
 # Containment (verified 2026-11-17, Claude Code 2.1.327):
 #   --restricted          ignores user/project/local settings files (their allow rules and hooks),
@@ -20,7 +20,7 @@
 
 set -euo pipefail
 
-dir="" prompt="" resume="" model="sonnet" localhost=false budget="" name=""
+dir="" prompt="" resume="" model="sonnet" localhost=false budget="" name="" log=""
 domains=()
 
 while [[ $# -gt 0 ]]; do
@@ -33,6 +33,7 @@ while [[ $# -gt 0 ]]; do
     --allow-domain) domains+=("$2"); shift 2 ;;
     --max-budget) budget="$2"; shift 2 ;;
     --name) name="$2"; shift 2 ;;
+    --log) log="$2"; shift 2 ;;
     *) echo "launch.sh: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -50,10 +51,14 @@ mkdir -p "$tmp/cache"
 exclude="$(git rev-parse --git-common-dir)/info/exclude"
 grep -qx '.handoff-tmp/' "$exclude" 2>/dev/null || echo '.handoff-tmp/' >> "$exclude"
 
-stamp="$(date +%Y%m%d-%H%M%S)"
-log="$tmp/claude-$stamp.jsonl"
-err="$tmp/claude-$stamp.err"
-settings="$tmp/claude-$stamp.settings.json"
+# --log lets the caller pick the path first, so a watch pane can open before the run starts.
+if [[ -n "$log" ]]; then
+  [[ "$log" == /*.jsonl ]] || { echo "launch.sh: --log must be an absolute path ending in .jsonl" >&2; exit 2; }
+else
+  log="$tmp/claude-$(date +%Y%m%d-%H%M%S).jsonl"
+fi
+err="${log%.jsonl}.err"
+settings="${log%.jsonl}.settings.json"
 
 # Settings for this run only (kept beside the log so the containment is auditable).
 python3 - "$settings" "$tmp/cache" "$localhost" "${domains[@]+"${domains[@]}"}" <<'EOF'

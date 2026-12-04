@@ -60,11 +60,21 @@ Scripts are in `~/.claude/skills/codex-handoff/scripts/`: `launch.sh` (start or 
    `handoff_model` to `gpt-6-luna` unless the user requests another model.
 
    ```bash
-   tmux split-window -h -d -P -F '#{pane_id}' \
-     -t "$handoff_pane" -c "$handoff_checkout" \
+   new_pane=$(~/.claude/skills/opencode-handoff/scripts/handoff_pane.sh \
+     --target "$handoff_pane" --dir "$handoff_checkout" -- \
      codex --sandbox workspace-write --ask-for-approval on-request \
-     --model "$handoff_model" -- "$(cat "$handoff_prompt")"
+     --model "$handoff_model" -- "$(cat "$handoff_prompt")")
    ```
+
+   `handoff_pane.sh` (shared with the opencode and sonnet skills) runs
+   `tmux split-window -h -d` and then `tmux select-layout -E` on the new pane.
+
+   `select-layout -E` (tmux 3.1+) spreads the new pane and its row
+   neighbours to equal widths, so each further handoff re-balances the row:
+   two panes take halves, three take thirds, and so on. It leaves other
+   splits in the window alone. Don't use `even-horizontal`, which flattens the
+   whole window. Run it again after a pane closes if the user wants the
+   remaining panes even.
 
    Validate the inherited pane before splitting. `TMUX_PANE` can refer to
    a pane that has closed or to the terminal where the agent server started.

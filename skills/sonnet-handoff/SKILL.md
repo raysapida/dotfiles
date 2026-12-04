@@ -17,7 +17,8 @@ headless Claude Code run on Sonnet executes, the plan is the contract. Reuse tha
 Two fixed rules: **one plan per handoff**, and **the planning session always reviews** (never the Sonnet run).
 
 Scripts are in `~/.claude/skills/sonnet-handoff/scripts/`: `launch.sh` (start or resume a run) and `status.py`
-(summarise its log). Verified 2026-11-17 with Claude Code 2.1.327.
+(summarise its log). The tmux pane helpers `handoff_pane.sh` and `watch_run.sh` are shared, in
+`~/.claude/skills/opencode-handoff/scripts/`. Verified 2026-11-17 with Claude Code 2.1.327.
 
 ## How the run is contained
 
@@ -65,8 +66,21 @@ Differences from Codex worth knowing:
    it is run in review." Headless Chrome in this sandbox hasn't been tested.
 5. **Launch in the background:**
    `scripts/launch.sh --dir <abs project> --prompt <abs prompt> [--localhost] [--model sonnet|haiku|<id>] [--max-budget <usd>] [--name "<title>"]`.
-   Note the `log:` path it prints. Default model is `sonnet`. Use `--localhost` when the plan runs tests against
-   a local database, and say so to the user.
+   Default model is `sonnet`. Use `--localhost` when the plan runs tests against a local database, and say so to
+   the user. Pick the log path first and pass `--log <project>/.handoff-tmp/claude-<stamp>.jsonl` (the `.err` and
+   `.settings.json` files go beside it), so the watch pane can open before the run starts.
+5b. **Show the run in a right-hand tmux pane** (inside tmux), the same layout as the codex skill. Open it just
+   before launching:
+   ```bash
+   O=~/.claude/skills/opencode-handoff/scripts
+   $O/handoff_pane.sh --target "$TMUX_PANE" --dir <project> -- \
+     $O/watch_run.sh ~/.claude/skills/sonnet-handoff/scripts/status.py <log> 10
+   ```
+   The split is `-d` (your pane keeps focus) and is followed by `tmux select-layout -E`, so each further handoff
+   re-balances the row: halves, then thirds. The pane re-runs `status.py` every 10 s, stops at FINISHED and waits
+   for Enter. It only reads the log: `launch.sh` stays your background task with all its containment flags, and
+   closing the pane doesn't stop the run. Validate `$TMUX_PANE` as the codex skill's step 5 describes; with no
+   tmux session, skip the pane.
 6. **Check it started** about 60 s later with `scripts/status.py <log>`. `NO EVENTS` after a few minutes means it
    failed or hung: read the `.err` file, kill the `claude -p` process, fix, relaunch.
 7. **When it ends**, `status.py <log> --commands`:

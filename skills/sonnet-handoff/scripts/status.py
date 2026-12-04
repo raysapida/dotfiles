@@ -7,12 +7,22 @@ Shows: session id, the model(s) that actually answered, state, tool use, sandbox
 blocks, files written, cost, and the final message when the run has ended.
 """
 import json
+import re
 import pathlib
 import sys
 from collections import Counter
 
-BLOCK_MARKERS = ("Operation not permitted", "operation not permitted", "<sandbox_violations>",
-                 "Permission to use", "permission denied")
+# Match real block messages, not files that merely mention them (a plan that quotes
+# "fails with `Operation not permitted`" false-matched a plain substring test).
+# Shell errors end the line ("touch: /x: Operation not permitted"); the harness markers
+# start the result.
+BLOCK_LINE_RE = re.compile(r"(operation not permitted|permission denied)\s*$", re.I | re.M)
+BLOCK_START_MARKERS = ("<sandbox_violations>", "Permission to use")
+
+
+def is_blocked(text):
+    head = text.lstrip()
+    return head.startswith(BLOCK_START_MARKERS) or "<sandbox_violations>" in text or bool(BLOCK_LINE_RE.search(text))
 
 
 def load(path):
@@ -88,7 +98,7 @@ def main():
 
     names = Counter(t.get("name") for t in tool_uses.values())
     errors = [tid for tid, r in results.items() if r.get("is_error")]
-    blocked = [tid for tid, r in results.items() if any(m in text_of(r.get("content")) for m in BLOCK_MARKERS)]
+    blocked = [tid for tid, r in results.items() if is_blocked(text_of(r.get("content")))]
     print(f"tools used: {dict(names)}; {len(errors)} errored, {len(blocked)} blocked by the sandbox/permissions")
     for tid in blocked:
         t = tool_uses.get(tid, {})
