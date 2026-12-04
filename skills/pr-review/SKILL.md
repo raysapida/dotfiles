@@ -171,8 +171,8 @@ start only on the first visit (nvim needs an attached terminal to answer its sta
   the flagged line, moved past any uncommitted edits. Right: `git diff <merge-base> -- <file>`,
   the branch plus uncommitted edits, refreshed on focus (`:DiffRefresh`), at that change. Panes
   holding the same file reload each other's saves while unmodified.
-- **Last window, lazygit:** lazygit plus the whole PR diff, via the `branch-diff` skill, when
-  lazygit is installed and HEAD is a branch.
+- **Last window, lazygit:** lazygit alone, in diff mode against the base, via the `branch-diff`
+  skill (its whole-diff pane is closed), when lazygit is installed and HEAD is a branch.
 - The note sits under the flagged line in both panes as an inline diagnostic coloured by
   severity, and follows the line through edits. A floating box shows it at the top right of the
   left pane (not opened for side-by-side windows). `<leader>?` (`:Note`) toggles the box, `Esc`
