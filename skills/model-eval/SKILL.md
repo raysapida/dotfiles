@@ -12,7 +12,8 @@ was planned and reviewed.
 Two folders:
 
 - **`~/evals/`** (`EVALS_HOME`): tasks, hidden tests, run records, and the markdown a person reads.
-  A local git repo, no remote. Its `README.md` explains the layout; `SUMMARY.md` has the results.
+  A git repo (private remote `forgejo`, shared across computers). Its `README.md` explains the
+  layout; `SUMMARY.md` has the results.
 - **`~/evals-work/`** (`EVALS_WORK`): throwaway workspaces (repo clones and build output).
 
 Rules that always apply:
@@ -23,6 +24,9 @@ Rules that always apply:
    `~/evals/`, which every run's opencode.json denies; never put them in the repo under test.
 3. Never push, never modify the repo under test (runs clone it). Ask before building tasks from
    client or work projects.
+4. **Keep `~/evals` in git.** `git -C ~/evals pull` before starting work; commit after each scored
+   run, task fix, rescore or relabel (one commit each, saying why, so a relabel shows as a diff),
+   then push. Commit before a relabel too, so its diff is only the relabel.
 
 ## Layout of ~/evals
 
