@@ -89,8 +89,8 @@ Differences from Codex worth knowing:
      finding a way around.
    - For a STOP or a follow-up, write a continuation prompt (template's continuation section) and run
      `launch.sh --resume <session id> ...` with the same flags. The session id stays the same.
-8. **Review** with `REVIEW.md`: run the tests yourself (and `spec/system`), read the diff. Fix small findings
-   directly.
+8. **Review** with `REVIEW.md`: run the tests yourself (and `spec/system`), read the diff. Fix small findings directly.
+   Pick the tier first (REVIEW.md "Choose the review depth"): Standard for small contained plans; Deep for Medium/High risk, concurrency, persistence, client JS, security or config. Deep adds proving each new test by reverting the fix, the whole affected suite, and a `pr-review` pass on a local commit before pushing. Say in the PR which tier ran.
 9. **Record lessons** in `lessons/<project>.md` (note "sonnet-handoff, <model>") and save it with `kb-save` if that
    skill is installed.
 10. **Commit** after showing the user the diff, then archive the plan with `kb-save` (`status: completed`, tag

@@ -1,6 +1,6 @@
 ---
 name: codex-handoff
-description: Writes an executable plan, hands it to OpenAI Codex CLI in a right-hand tmux pane with an interactive session inside its OS sandbox, monitors the run, and reviews the result. Use when the user wants a plan executed "in Codex", by a GPT/Codex model, or asks to delegate or hand off a plan to Codex.
+description: Writes an executable plan, hands it to OpenAI Codex CLI in a right-hand tmux pane with an interactive session (full access by default so it can run every test, or inside its OS sandbox), monitors the run, and reviews the result. Use when the user wants a plan executed "in Codex", by a GPT/Codex model, or asks to delegate or hand off a plan to Codex.
 ---
 
 # Codex handoff
@@ -47,7 +47,11 @@ Scripts are in `~/.claude/skills/codex-handoff/scripts/`: `launch.sh` (start or 
 3. **Smoke test** after a Codex upgrade or on a new project: a tiny prompt that runs `which ruby`, one spec file,
    and a `touch` outside the project (must fail). Read the result with `status.py`.
 4. **Write the handoff prompt** from `PROMPT_TEMPLATE.md` to `<project>/.handoff-tmp/<name>_prompt.md`. Replace the
-   permission-rule paragraph with: "You run in a sandbox that only allows writes inside <PROJECT_DIR>; a blocked
+   permission-rule paragraph with the wording for the access mode chosen in step 5. For **full access** (the
+   default): "You run without an OS sandbox, so nothing stops a write outside <PROJECT_DIR>: write only inside
+   it, and temp files only in <PROJECT_DIR>/.handoff-tmp/. Never run `git push`, `git commit`, `git add`, `git
+   reset`, `git checkout` of other branches, `rm -rf` outside .handoff-tmp/, or anything that touches production,
+   deploys, or credentials. Run the system tests yourself." For **sandboxed** runs: "You run in a sandbox that only allows writes inside <PROJECT_DIR>; a blocked
    write fails with `Operation not permitted`. If anything is blocked, stop and report; don't work around it."
    Also add: "A mistake in a command you wrote yourself (a typo, a missing argument) is not a STOP: fix it and
    run it again." Codex otherwise stops on its own typos.
@@ -62,9 +66,22 @@ Scripts are in `~/.claude/skills/codex-handoff/scripts/`: `launch.sh` (start or 
    ```bash
    new_pane=$(~/.claude/skills/opencode-handoff/scripts/handoff_pane.sh \
      --target "$handoff_pane" --dir "$handoff_checkout" -- \
-     codex --sandbox workspace-write --ask-for-approval on-request \
+     codex --sandbox "$handoff_sandbox" --ask-for-approval on-request \
      --model "$handoff_model" -- "$(cat "$handoff_prompt")")
    ```
+
+   **Access mode** (`handoff_sandbox`). Default `danger-full-access`, the user's choice on 2026-12-04, so
+   Codex can run the whole test suite itself: the macOS sandbox blocks Chromium (system tests), the network
+   (Redis, `bin/brakeman`'s version check, a local Postgres) and `~/.cache`. Use `workspace-write` instead when
+   the user asks for a sandboxed run, for an unfamiliar repo, or when the plan touches credentials, deploys or
+   production config.
+   - Full access removes the OS sandbox only. `--ask-for-approval on-request` stays, but with nothing blocked
+     Codex rarely asks, so the guard is the prompt's rules plus `~/.codex/rules/*.rules`. A
+     `prefix_rule(pattern=["git", "push"], decision="forbidden")` there blocks pushes even unsandboxed.
+   - Always work in a git worktree on its own branch, so a mistake stays on that branch.
+   - Never use `--dangerously-bypass-approvals-and-sandbox`: it also drops the approval prompts.
+   - In review, run `git -C <main checkout> status --short` and `git worktree list` as well as the worktree
+     diff, to confirm nothing changed outside the worktree.
 
    `handoff_pane.sh` (shared with the opencode and sonnet skills) runs
    `tmux split-window -h -d` and then `tmux select-layout -E` on the new pane.
@@ -106,6 +123,7 @@ Scripts are in `~/.claude/skills/codex-handoff/scripts/`: `launch.sh` (start or 
    For headless continuation, use `launch.sh --resume <thread id>` with the same
    settings. Check the `.err` file if no events appear.
 8. **Review** with `REVIEW.md`: run the tests yourself, read the diff. Fix small findings directly.
+   Pick the tier first (REVIEW.md "Choose the review depth"): Standard for small contained plans; Deep for Medium/High risk, concurrency, persistence, client JS, security or config. Deep adds proving each new test by reverting the fix, the whole affected suite, and a `pr-review` pass on a local commit before pushing. Say in the PR which tier ran.
 9. **Record lessons** in `lessons/<project>.md` (note "codex, <model>") and save it with `kb-save`.
 10. **Commit** after showing the user the diff (the user reviews before commits), then archive the plan with
     `kb-save` (`status: completed`, tag `codex-handoff`) once the work is merged or accepted. A plan kept out
@@ -115,5 +133,5 @@ Scripts are in `~/.claude/skills/codex-handoff/scripts/`: `launch.sh` (start or 
 
 - Use absolute checkout and prompt paths. Use `launch.sh` for headless runs so stdin closes.
 - Run one executor per thread at a time.
-- Never use `--dangerously-bypass-approvals-and-sandbox`.
+- Never use `--dangerously-bypass-approvals-and-sandbox` (full access is `--sandbox danger-full-access` with approvals kept).
 - `--network` only when the plan needs it, and say so to the user when you use it.

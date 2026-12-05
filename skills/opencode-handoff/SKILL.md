@@ -181,6 +181,7 @@ They target **opencode v2** (2.x); `launch.sh` refuses other versions. See
      if its condition was too strict, and say so. Then send a continuation that
      states the verified current state and exactly what to do next.
 8. **Review** with [REVIEW.md](REVIEW.md) before telling the user it's done.
+   Pick the tier first (REVIEW.md "Choose the review depth"): Standard for small contained plans; Deep for Medium/High risk, concurrency, persistence, client JS, security or config. Deep adds proving each new test by reverting the fix, the whole affected suite, and a `pr-review` pass on a local commit before pushing. Say in the PR which tier ran.
    Afterwards run `scripts/cleanup_volumes.py --log <log>`: your review's test runs leave
    unnamed Docker volumes too. (`launch.sh` already runs it after each turn, unless given
    `--keep-volumes`. Testcontainers leaves ~160 MB per Postgres container, ~150 per
