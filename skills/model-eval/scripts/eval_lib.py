@@ -149,6 +149,11 @@ def make_workspace(task, label):
         git(["tag", "-d", tag], ws)
     with open(os.path.join(TEMPLATES, "opencode.json")) as f:
         config = json.load(f)
+    global_cfg = os.path.expanduser("~/.config/opencode/opencode.json")
+    if os.path.exists(global_cfg):
+        with open(global_cfg) as f:
+            servers = json.load(f).get("mcp", {})
+        config["mcp"] = {name: {**entry, "enabled": False} for name, entry in servers.items()}
     rules = config["permission"]["shell"]
     # Machine-specific deny rules (private folders, key files) stay out of the public template.
     local = os.path.join(HOME, "opencode.local.json")

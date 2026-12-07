@@ -4,7 +4,8 @@ starts), plus a local HTTPS proxy that only lets the model provider's hosts thro
 Files: reading the contents of credentials and of the user's project folders are denied, except the workspace,
 the run's work folder and paths the task names; writes are denied everywhere except the
 workspace, the work folder, temp folders and opencode's own data folders. Metadata (that a path
-exists, its size) stays readable: path resolution needs it.
+exists, its size) stays readable: path resolution needs it. The folders between ~/evals-work and the
+workspace can be listed (names only), so opencode's file watcher doesn't fail on them.
 Network: outbound connections are denied except localhost, so traffic must go through the proxy
 (HTTPS_PROXY), which allows CONNECT only to ALLOWED_HOSTS. Unix sockets are denied except DNS and
 the task's `sandbox_sockets`. The Docker socket is an escape hatch (a container can mount any
@@ -21,6 +22,7 @@ import sys
 import threading
 
 H = os.path.expanduser("~")
+WORK_ROOT = os.environ.get("EVALS_WORK", os.path.join(H, "evals-work"))
 
 ALLOWED_HOSTS = ["ollama.com", "models.dev", "opencode.ai"]
 
@@ -51,11 +53,18 @@ def profile(ws, work, task, extra_read=()):
     read_ok += [os.path.expanduser(p) for p in task.get("sandbox_read", [])]
     write_ok = [ws, work] + WRITE_OK + [os.path.expanduser(p) for p in task.get("sandbox_write", [])]
     deny_read = DENY_READ + [task["repo"]]
+    ancestors = []
+    parent = os.path.dirname(os.path.realpath(ws))
+    root = os.path.realpath(WORK_ROOT)
+    while parent.startswith(root) and parent != os.path.dirname(root):
+        ancestors.append(parent)
+        parent = os.path.dirname(parent)
     lines = [
         "(version 1)",
         "(allow default)",
         "(deny file-read-data " + " ".join(f"(subpath {_q(p)})" for p in deny_read) + ")",
         "(allow file-read-data " + " ".join(f"(subpath {_q(p)})" for p in read_ok) + ")",
+        "(allow file-read-data " + " ".join(f"(literal {_q(p)})" for p in ancestors) + ")" if ancestors else "",
         "(deny file-write*)",
         "(allow file-write* " + " ".join(f"(subpath {_q(p)})" for p in write_ok) + ")",
         "(deny network-outbound)",

@@ -49,6 +49,8 @@ the boundary. Per run, the profile is written to the record folder (`sandbox.sb`
   need go in `clones` (APFS copy), not `links`, so the run never reads the source repo.
 - **Known limit:** opencode and the model's tools share one sandbox, so a tool can read opencode's
   provider login (`~/.local/share/opencode/auth.json`).
+- **Global MCP servers are disabled** in every workspace's opencode.json (they would give the
+  model the user's knowledge base and browser). Design notes and lessons: [SANDBOX.md](SANDBOX.md).
 - **Validate a new task under it:** the replays already score inside the sandbox; a task whose
   tests need more (Docker, a toolchain cache) fails there first, which is the time to add paths.
 
