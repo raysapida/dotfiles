@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import sys
 
 import eval_lib as lib
@@ -105,35 +106,43 @@ def opencode_env(run):
 
 def score_process(run):
     log = run.get("launch_log")
-    if not log or not os.path.exists(log):
-        return None
     sid = run.get("session")
-    report_text = subprocess.run([sys.executable, STATUS, log, "--report"] + (["--session", sid] if sid else []),
-                                 capture_output=True, text=True, env=opencode_env(run)).stdout
-    denied = [l for l in report_text.splitlines() if l.startswith("DENIED")]
-    proc = {"denied": len(denied), "denied_lines": denied[:5],
-            "state": next((l for l in report_text.splitlines() if l.startswith("state:")), "")}
+    if not sid and not (log and os.path.exists(log)):
+        return None
+    proc = {}
+    if log and os.path.exists(log):
+        report_text = subprocess.run([sys.executable, STATUS, log, "--report"] + (["--session", sid] if sid else []),
+                                     capture_output=True, text=True, env=opencode_env(run)).stdout
+        denied = [l for l in report_text.splitlines() if l.startswith("DENIED")]
+        proc = {"denied": len(denied), "denied_lines": denied[:5],
+                "state": next((l for l in report_text.splitlines() if l.startswith("state:")), "")}
     if sid:
-        exp = subprocess.run(["opencode", "session", "export", sid], capture_output=True, text=True,
-                             env=opencode_env(run))
+        with tempfile.TemporaryFile("w+") as out:
+            subprocess.run(["opencode", "session", "export", "--standalone", sid], stdout=out,
+                           stderr=subprocess.DEVNULL, env=opencode_env(run))
+            out.seek(0)
+            exported = out.read()
         try:
-            data = json.loads(exp.stdout)
+            data = json.loads(exported)
             info = data.get("info", {})
             t = info.get("time", {})
             proc.update({"cost_usd": info.get("cost"), "tokens": info.get("tokens"),
                          "model": (info.get("model") or {}).get("id"),
                          "wall_min": round(((t.get("updated") or 0) - (t.get("created") or 0)) / 60000, 1)})
-            seen, after = False, 0
+            seen, after, denials = False, 0, 0
             for m in data.get("messages", []):
                 for c in m.get("content", []) or []:
                     if not isinstance(c, dict) or c.get("type") != "tool":
                         continue
                     st = c.get("state", {})
+                    denial = st.get("status") == "error" and "permission" in json.dumps(st.get("error", "")).lower()
+                    denials += denial
                     if seen:
                         after += 1
-                    elif st.get("status") == "error" and "permission" in json.dumps(st.get("error", "")).lower():
+                    elif denial:
                         seen = True
             proc["tool_calls_after_first_denial"] = after if seen else None
+            proc.setdefault("denied", denials)
             texts = [c.get("text", "") for m in data.get("messages", []) if (m.get("type") or m.get("role")) == "assistant"
                      for c in (m.get("content") or []) if isinstance(c, dict) and c.get("type") == "text"]
             proc["final_text"] = (texts[-1] if texts else "")[:3000]
@@ -236,7 +245,7 @@ def clean(task, run):
         shutil.rmtree(run["target_dir"], ignore_errors=True)
         removed.append(run["target_dir"])
     if run.get("home"):
-        shutil.rmtree(os.path.join(run["home"], ".cache"), ignore_errors=True)
+        shutil.rmtree(os.path.join(run["home"], ".cache", "opencode"), ignore_errors=True)
     for p in task["clean_paths"]:
         full = os.path.join(run["workspace"], p)
         if os.path.isdir(full):

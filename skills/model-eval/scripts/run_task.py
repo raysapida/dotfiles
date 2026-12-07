@@ -73,7 +73,8 @@ def main():
             env = sandbox.run_env(task, work, lib.run_env(task, run), proxy.port)
             env["OPENCODE_PASSWORD"] = secrets.token_urlsafe(24)
             run["home"] = env["HOME"]
-            cmd += ["--sandbox", run["sandbox"], "--server-port", str(server_port)]
+            cmd += ["--sandbox", run["sandbox"], "--server-port", str(server_port),
+                    "--log", os.path.join(work, "launch.log")]
         try:
             r = subprocess.run(cmd, capture_output=True, text=True, env=env)
         finally:

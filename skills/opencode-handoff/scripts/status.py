@@ -92,7 +92,7 @@ def export(session, cwd):
         path = f.name
     try:
         with open(path, "w") as out:
-            subprocess.run(["opencode", "session", "export", session], stdout=out,
+            subprocess.run(["opencode", "session", "export", "--standalone", session], stdout=out,
                            stderr=subprocess.DEVNULL, timeout=120,
                            cwd=cwd if cwd and os.path.isdir(cwd) else None)
         return json.load(open(path))
