@@ -47,8 +47,8 @@ or loosen its own rules. AWS variables are removed and replaced with fake keys, 
   run gets its own copy it can't use to change the shared one.
 - **The Docker socket is an escape hatch.** A container can mount any folder. Deny unix sockets by
   default (from testdouble's "Get in the box" guide).
-- **Domain filtering needs a proxy.** Seatbelt can't filter by hostname, so deny everything but
-  localhost and run an allowlist proxy outside the sandbox (`HTTPS_PROXY`). opencode (Bun) honours it.
+- **Domain filtering needs a proxy.** Seatbelt can't filter by hostname, so deny everything but the proxy's
+  localhost port and run the allowlist proxy outside the sandbox (`HTTPS_PROXY`). opencode (Bun) honours it.
 - **The user's global agent config leaks into runs.** opencode loaded the global MCP servers (the
   personal knowledge base, chrome-devtools, context7) into every eval run, so earlier unsandboxed
   runs could read archived plans and drive the browser. The sandbox's proxy refused them; the
