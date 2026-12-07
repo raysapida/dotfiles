@@ -31,6 +31,9 @@ A task is <project>/<task-id>, defined in EVALS_HOME/<project>/tasks/<task-id>/t
                   task folder is denied to the model)
   unset_env       environment variable patterns removed from runs and scoring (e.g. "AWS_*", so
                   a model can never reach real cloud accounts)
+  env_keep        names of environment variables passed through to sandboxed runs and scoring
+                  (everything else is dropped; see sandbox.py)
+  sandbox_ports   localhost ports a sandboxed run and its scoring may connect to (a test database)
   target_env      an env var pointing the build output at a per-run folder (CARGO_TARGET_DIR);
                   never share a build folder between workspaces of one repo
   clean_paths     workspace paths `score.py --clean` deletes (node_modules, tmp, ...)

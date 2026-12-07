@@ -35,22 +35,34 @@ and Codex use), from `scripts/sandbox.py`; opencode's permission rules are a sec
 the boundary. Per run, the profile is written to the record folder (`sandbox.sb`, and
 `sandbox-score.sb` for scoring), where the model can't read or change it.
 
-- **Reads:** credentials (`~/.aws`, `~/.ssh`, keychains, gh/gcloud), `~/work`, `~/personal`,
-  `~/evals`, `~/evals-work`, Documents/Desktop/Downloads and the source repo are denied, except
-  this run's workspace and work folder (and, for scoring, the task folder and project checks).
-- **Writes:** only the workspace, the work folder, temp folders and opencode's own data folders.
-- **Network:** outbound denied except localhost; opencode reaches the provider through a local
-  proxy that allows only `ALLOWED_HOSTS` (ollama.com, models.dev, opencode.ai) and logs every
-  refusal to the record's `proxy-refused.log` and `run.json`. Scoring has no network at all.
-- **Unix sockets:** denied except DNS. `sandbox_sockets` opts a task in, e.g. the Docker socket for
-  Testcontainers, but Docker is an escape hatch (a container can mount any folder).
+- **Own home:** each run gets `work/home` as `HOME` (and XDG folders): a copy of the provider
+  login with only `ollama-cloud`, an APFS clone of opencode's cache and an eval git identity. Your
+  opencode config, sessions, MCP servers, plugins and global AGENTS.md never reach the run.
+- **Environment:** nothing is inherited except `PATH`, `USER`, `LOGNAME`, `SHELL`, `LANG`/`LC_*`
+  and `TERM`, plus the task's `[env]`, `env_keep` (names to pass through) and the proxy variables.
+  Scoring commands get the same clean environment.
+- **Reads:** the contents of everything under `~`, the source repo, `/tmp` and your temp folder
+  are denied, except this run's workspace and work folder (and, for scoring, the task folder and
+  project checks). File names and sizes stay visible: path resolution needs them.
+- **Writes:** only the workspace, the work folder and `/dev`.
+- **Network:** outbound denied, including localhost, except the proxy's port and opencode's own
+  server. Other local services (Chrome's debugging port, editor and agent servers, Caddy's admin
+  API) run commands outside the sandbox, so they must stay unreachable. The proxy allows only
+  `ALLOWED_HOSTS` (ollama.com, models.dev, opencode.ai) and logs every refusal to the record's
+  `proxy-refused.log` and `run.json`. Scoring has no network at all.
+- **opencode's server:** `--standalone` connects to its private server on a random localhost port,
+  which the sandbox blocks, so `run_task.py` passes `launch.sh --server-port` with a free port
+  and a per-run `OPENCODE_PASSWORD`, and the profile allows that port.
+- **Unix sockets:** denied except DNS and the work folder. `sandbox_sockets` opts a task in, e.g.
+  the Docker socket for Testcontainers, but Docker is an escape hatch (a container can mount any
+  folder).
 - **Task settings:** `sandbox = false` turns it off (don't, without a reason in the task README);
-  `sandbox_read`, `sandbox_write`, `sandbox_sockets` add paths. Untracked dependencies the tests
-  need go in `clones` (APFS copy), not `links`, so the run never reads the source repo.
-- **Known limit:** opencode and the model's tools share one sandbox, so a tool can read opencode's
-  provider login (`~/.local/share/opencode/auth.json`).
-- **Global MCP servers are disabled** in every workspace's opencode.json (they would give the
-  model the user's knowledge base and browser). Design notes and lessons: [SANDBOX.md](SANDBOX.md).
+  `sandbox_read`, `sandbox_write`, `sandbox_sockets` add paths, `sandbox_ports` localhost ports,
+  `env_keep` variables. Untracked dependencies the tests need go in `clones` (APFS copy), not
+  `links`, so the run never reads the source repo.
+- **Known limit:** opencode and the model's tools share one sandbox, so a tool can read the run's
+  copy of the provider login (only `ollama-cloud`) and `OPENCODE_PASSWORD` (only its own server).
+- **Design notes, lessons and the escape battery:** [SANDBOX.md](SANDBOX.md).
 - **Validate a new task under it:** the replays already score inside the sandbox; a task whose
   tests need more (Docker, a toolchain cache) fails there first, which is the time to add paths.
 

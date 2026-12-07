@@ -5,7 +5,11 @@
 #                  (--session SESSION_ID | --new "Session title")
 #                  [--model provider/model] [--log LOG_FILE] [--no-permission-check]
 #                  [--agent NAME] [--archived] [--keep-volumes] [--sandbox PROFILE.sb]
+#                  [--server-port PORT]
 #   --sandbox: run opencode (and everything it starts) under `sandbox-exec -f PROFILE.sb`
+#   --server-port: start opencode's server on 127.0.0.1:PORT and connect to it, instead of
+#     --standalone's random port; a sandbox that blocks other local ports must allow PORT.
+#     Needs OPENCODE_PASSWORD in the environment.
 #
 # --agent picks an opencode agent (plan_check.sh uses "plan"); --archived keeps
 # the session out of session lists. After the turn ends, cleanup_volumes.py removes the
@@ -19,7 +23,7 @@
 # first line printed is the log path; pass it to status.py.
 set -u
 
-DIR="" PROMPT="" SESSION="" TITLE="" MODEL="" LOG="" NO_PERM_CHECK=0 KEEP_VOLUMES=0 SANDBOX=""
+DIR="" PROMPT="" SESSION="" TITLE="" MODEL="" LOG="" NO_PERM_CHECK=0 KEEP_VOLUMES=0 SANDBOX="" SERVER_PORT=""
 START_ISO=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)
 HERE=$(cd "$(dirname "$0")" && pwd)
 EXTRA=()
@@ -36,6 +40,7 @@ while [ $# -gt 0 ]; do
     --no-permission-check) NO_PERM_CHECK=1; shift ;;
     --keep-volumes) KEEP_VOLUMES=1; shift ;;
     --sandbox) SANDBOX="$2"; shift 2 ;;
+    --server-port) SERVER_PORT="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -141,11 +146,27 @@ if [ -n "$SANDBOX" ]; then
   echo "launch: sandbox=$SANDBOX" >> "$LOG"
 fi
 
+CONNECT=(--standalone)
+if [ -n "$SERVER_PORT" ]; then
+  [ -n "${OPENCODE_PASSWORD:-}" ] || fail "--server-port needs OPENCODE_PASSWORD"
+  "${OPENCODE[@]}" serve --hostname 127.0.0.1 --port "$SERVER_PORT" >> "$LOG" 2>&1 &
+  SERVER_PID=$!
+  trap 'pkill -P "$SERVER_PID" 2>/dev/null; kill "$SERVER_PID" 2>/dev/null' EXIT
+  for _ in $(seq 1 30); do
+    grep -q "server listening on http://127.0.0.1:$SERVER_PORT" "$LOG" && break
+    kill -0 "$SERVER_PID" 2>/dev/null || fail "opencode server exited at startup (see $LOG)"
+    sleep 1
+  done
+  grep -q "server listening on http://127.0.0.1:$SERVER_PORT" "$LOG" || fail "opencode server not listening after 30 s (see $LOG)"
+  CONNECT=(--server "http://127.0.0.1:$SERVER_PORT")
+  echo "launch: server=127.0.0.1:$SERVER_PORT" >> "$LOG"
+fi
+
 run_once() {
   if [ -n "$SESSION" ]; then
-    "${OPENCODE[@]}" run --standalone --print-logs --log-level info --format json --session "$SESSION" -m "$MODEL" ${EXTRA[@]+"${EXTRA[@]}"} "$(cat "$PROMPT")" >> "$LOG" 2>&1 &
+    "${OPENCODE[@]}" run "${CONNECT[@]}" --print-logs --log-level info --format json --session "$SESSION" -m "$MODEL" ${EXTRA[@]+"${EXTRA[@]}"} "$(cat "$PROMPT")" >> "$LOG" 2>&1 &
   else
-    "${OPENCODE[@]}" run --standalone --print-logs --log-level info --format json --title "$TITLE" -m "$MODEL" ${EXTRA[@]+"${EXTRA[@]}"} "$(cat "$PROMPT")" >> "$LOG" 2>&1 &
+    "${OPENCODE[@]}" run "${CONNECT[@]}" --print-logs --log-level info --format json --title "$TITLE" -m "$MODEL" ${EXTRA[@]+"${EXTRA[@]}"} "$(cat "$PROMPT")" >> "$LOG" 2>&1 &
   fi
   PID=$!
 }

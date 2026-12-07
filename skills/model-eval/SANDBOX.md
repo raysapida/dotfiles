@@ -1,7 +1,9 @@
 # Sandboxing model runs on macOS
 
 How the model-eval skill keeps a model under test inside a box, why it's built this way, and what
-it doesn't cover. Written 2026-12-07 after the design was tested end to end with DeepSeek V4 Pro.
+it doesn't cover. Written 2026-12-07 after the design was tested end to end with DeepSeek V4 Pro,
+and tightened the same day after a review found the first version still leaked (see "Second
+pass").
 The same approach fits any unattended agent run (opencode handoffs, test harnesses).
 
 ## Why
@@ -21,11 +23,13 @@ on macOS. The profile wraps opencode, so every shell and test it starts inherits
 
 | Layer | Rule |
 | --- | --- |
-| Reads | Allow by default; deny the *contents* of credentials (`~/.aws`, `~/.ssh`, keychains, gh, gcloud), project folders (`~/work`, `~/personal`), the eval records (`~/evals`), other workspaces and the source repo; allow back this run's workspace and work folder |
-| Writes | Deny all; allow the workspace, the work folder, temp folders and opencode's own data folders |
-| Network | Deny outbound except localhost; opencode reaches the provider through a local CONNECT proxy that allows only the provider's hosts and logs every refusal |
-| Unix sockets | Deny except DNS; a task can opt in to the Docker socket |
-| Scoring | The same profile plus the task folder, with no network at all |
+| Home | Each run gets its own `HOME` (and XDG folders) inside its work folder: a provider login trimmed to the one provider, a clone of opencode's cache, an eval git identity. The user's opencode config, sessions, MCP servers, plugins and global AGENTS.md never reach the run |
+| Environment | Nothing inherited but `PATH`, `USER`, `LOGNAME`, `SHELL`, locale and `TERM`, plus the task's variables and the proxy's |
+| Reads | Deny the *contents* of the whole real home folder, the source repo, `/tmp` and the user's temp folder; allow back this run's workspace and work folder |
+| Writes | Deny all; allow the workspace, the work folder and `/dev` |
+| Network | Deny outbound, localhost included, except the proxy's port and opencode's own server on a chosen port with a per-run password; the proxy allows only the provider's hosts and logs every refusal |
+| Unix sockets | Deny except DNS and the work folder; a task can opt in to the Docker socket |
+| Scoring | The same profile and clean environment plus the task folder, with no network at all |
 
 Each run's profiles are written to its record folder, which the sandbox denies, so a run can't read
 or loosen its own rules. AWS variables are removed and replaced with fake keys, and
@@ -51,20 +55,56 @@ or loosen its own rules. AWS variables are removed and replaced with fake keys, 
   workspace config now also disables every global MCP server.
 - **Let the file watcher list the folders above the workspace** (names only), or opencode logs
   `EPERM` errors that look like provider errors.
+- **"Allow localhost" is not a small exception.** A developer machine listens on dozens of local
+  ports, and several of them run commands for whoever connects: Chrome's debugging port (the
+  browser with all its logins), editor RPC servers (Neovim), agent servers (opencode's background
+  service, Claude Code, Codex), Caddy's admin API. Any of them is a full escape, Docker included.
+  Allow only the ports the run needs.
+- **opencode `--standalone` uses a random localhost port** between its CLI and its private server.
+  With localhost blocked the run dies at once with `Transport: EPERM`. Start `opencode serve
+  --port N` yourself inside the sandbox, set `OPENCODE_PASSWORD`, and connect with `opencode run
+  --server`.
+- **Deny lists miss things; deny the home folder.** The first version denied credential folders
+  by name and left shell history, `~/.npmrc`, browser cookie stores, every past opencode session
+  (client work included) readable, and the global opencode config writable. Denying all of `~`
+  and allowing back the run's folders closed all of them at once.
+- **A sandbox doesn't clean the environment.** Seatbelt controls files and network; the run had
+  inherited every API key in the shell. Build the environment from an allowlist instead.
 - **The test suite itself may phone home.** fitscale-pipeline's tests tried to reach Timestream with
   the fake keys on every run; the proxy refused it and the tests still passed.
 
+## Second pass (same day)
+
+A review question ("it only has those environment variables, only its own folder, no Docker?")
+showed the first version passed its own tests but still leaked: the full shell environment,
+shell history, `~/.npmrc`, browser cookies, all past opencode sessions, a writable global opencode
+config, shared `/tmp`, and every localhost service. The battery had tested direct outside
+connections, not local ports. All were fixed as above; one real run was stopped 15 seconds in
+(it had only read files in its workspace).
+
 ## Verified
 
-A battery of 19 checks inside the run profile (allowed: tests, git commits, its own venv, opencode
-through the proxy; denied: credentials, hidden tests, its own record, the source repo, other
-workspaces, home writes, the Docker socket, direct TCP, non-provider hosts), then two DeepSeek
-smoke runs that listed files, ran the suite, and reported `ls ~/personal` as `Operation not
-permitted` and `curl example.com` as `CONNECT tunnel failed, response 403`.
+An escape battery of 34 checks inside the run profile, run with the run's own environment:
+
+- allowed: the test suite, writes and git commits in the workspace, temp files, the provider
+  through the proxy, `HOME` being the run's own;
+- denied: API keys in the environment, shell history, `~/.npmrc`, `~/.gitconfig`, the real
+  provider login, other opencode sessions, Chrome cookies, `~/.ssh`, `~/.aws`, `~/personal`, the
+  hidden tests, the source repo, Claude's scratchpad, `/tmp`, writes to the global opencode config,
+  home, `/tmp` and the source venv, Chrome's debugging port, the opencode service, Neovim's port,
+  Caddy's admin API, Postgres, local Ollama, the Docker socket, the ssh-agent socket, direct TCP,
+  and non-provider hosts through the proxy.
+
+Then DeepSeek smoke runs through the real launcher: the suite passed (218), `env` showed only the
+allowlist, fake AWS keys and opencode's own variables, and history, port 9222, the opencode
+service and example.com were all blocked. Scoring a reference replay gave the same result as
+before the change (suite 230, hidden 12/12, checks 5/5).
 
 ## Not covered
 
-- opencode and the model's tools share one sandbox, so a tool can read opencode's provider login.
+- opencode and the model's tools share one sandbox, so a tool can read the run's copy of the
+  provider login (trimmed to one provider) and `OPENCODE_PASSWORD` (good only for its own server).
+- File names and sizes anywhere stay visible (path resolution needs metadata).
 - Allowed hosts are reachable for anything, including the provider's other endpoints.
 - macOS only. Linux would use bubblewrap plus seccomp; a container per run is the stronger option
   everywhere, at the cost of a VM on macOS.
@@ -74,4 +114,5 @@ permitted` and `curl example.com` as `CONNECT tunnel failed, response 403`.
 `skills/model-eval/scripts/sandbox.py` (profile and proxy), `--sandbox` in
 `skills/opencode-handoff/scripts/launch.sh`, the wiring in `run_task.py` and `score.py`, and the
 "Sandbox (macOS)" section of the skill's `SKILL.md`. Task settings: `sandbox`, `sandbox_read`,
-`sandbox_write`, `sandbox_sockets`, `clones`.
+`sandbox_write`, `sandbox_sockets`, `sandbox_ports`, `env_keep`, `clones`. `--server-port` in
+`launch.sh` starts opencode's server on a chosen port.

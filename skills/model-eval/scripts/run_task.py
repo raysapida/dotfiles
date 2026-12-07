@@ -14,6 +14,7 @@ and prints the record folder. Then: score.py <record-folder> --clean
 import datetime
 import os
 import re
+import secrets
 import subprocess
 import sys
 
@@ -65,10 +66,14 @@ def main():
                "--new", f"eval {task['key']} {who}", "--model", model]
         proxy = None
         if sandbox.enabled(task):
-            run["sandbox"] = sandbox.write_profile(os.path.join(record, "sandbox.sb"), ws, work, task)
             proxy = sandbox.Proxy(log_path=os.path.join(record, "proxy-refused.log")).__enter__()
-            env.update(sandbox.proxy_env(proxy.port))
-            cmd += ["--sandbox", run["sandbox"]]
+            server_port = sandbox.free_port()
+            run["sandbox"] = sandbox.write_profile(os.path.join(record, "sandbox.sb"), ws, work, task,
+                                                   ports=[proxy.port, server_port])
+            env = sandbox.run_env(task, work, lib.run_env(task, run), proxy.port)
+            env["OPENCODE_PASSWORD"] = secrets.token_urlsafe(24)
+            run["home"] = env["HOME"]
+            cmd += ["--sandbox", run["sandbox"], "--server-port", str(server_port)]
         try:
             r = subprocess.run(cmd, capture_output=True, text=True, env=env)
         finally:

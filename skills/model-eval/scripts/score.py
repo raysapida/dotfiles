@@ -94,18 +94,28 @@ def score_checks(task, ws, env, start):
     return out
 
 
+def opencode_env(run):
+    env = dict(os.environ)
+    home = run.get("home")
+    if home:
+        env.update(HOME=home, XDG_CONFIG_HOME=f"{home}/.config", XDG_DATA_HOME=f"{home}/.local/share",
+                   XDG_STATE_HOME=f"{home}/.local/state", XDG_CACHE_HOME=f"{home}/.cache")
+    return env
+
+
 def score_process(run):
     log = run.get("launch_log")
     if not log or not os.path.exists(log):
         return None
     sid = run.get("session")
     report_text = subprocess.run([sys.executable, STATUS, log, "--report"] + (["--session", sid] if sid else []),
-                                 capture_output=True, text=True).stdout
+                                 capture_output=True, text=True, env=opencode_env(run)).stdout
     denied = [l for l in report_text.splitlines() if l.startswith("DENIED")]
     proc = {"denied": len(denied), "denied_lines": denied[:5],
             "state": next((l for l in report_text.splitlines() if l.startswith("state:")), "")}
     if sid:
-        exp = subprocess.run(["opencode", "session", "export", sid], capture_output=True, text=True)
+        exp = subprocess.run(["opencode", "session", "export", sid], capture_output=True, text=True,
+                             env=opencode_env(run))
         try:
             data = json.loads(exp.stdout)
             info = data.get("info", {})
@@ -225,6 +235,8 @@ def clean(task, run):
     if run.get("target_dir") and os.path.isdir(run["target_dir"]):
         shutil.rmtree(run["target_dir"], ignore_errors=True)
         removed.append(run["target_dir"])
+    if run.get("home"):
+        shutil.rmtree(os.path.join(run["home"], ".cache"), ignore_errors=True)
     for p in task["clean_paths"]:
         full = os.path.join(run["workspace"], p)
         if os.path.isdir(full):
@@ -247,6 +259,7 @@ def main():
     if sandbox.enabled(task):
         SANDBOX = sandbox.write_profile(os.path.join(record, "sandbox-score.sb"), ws, run["work_dir"], task,
                                         extra_read=[task["task_dir"], os.path.join(task["project_dir"], "checks")])
+        env = {**{k: None for k in os.environ}, **sandbox.run_env(task, run["work_dir"], env)}
     score = {"task": task["key"], "model": run.get("model"), "replay": run.get("replay"),
              "scored": datetime.datetime.now().astimezone().isoformat(timespec="seconds")}
     subjects = lib.git(["log", "--format=%s", f"{run['start']}..HEAD"], ws).splitlines()
