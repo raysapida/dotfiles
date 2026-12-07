@@ -28,7 +28,9 @@ on macOS. The profile wraps opencode, so every shell and test it starts inherits
 | Reads | Deny the *contents* of the whole real home folder, the source repo, `/tmp` and the user's temp folder; allow back this run's workspace and work folder |
 | Writes | Deny all; allow the workspace, the work folder and `/dev` |
 | Network | Deny outbound, localhost included, except the proxy's port and opencode's own server on a chosen port with a per-run password; the proxy allows only the provider's hosts and logs every refusal |
-| Unix sockets | Deny except DNS and the work folder; a task can opt in to the Docker socket |
+| DNS | Denied; the proxy resolves hostnames outside the sandbox |
+| Keychain | The Keychain services are denied (mach-lookup), not just the keychain files |
+| Unix sockets | Deny except the work folder; a task can opt in to the Docker socket |
 | Scoring | The same profile and clean environment plus the task folder, with no network at all |
 
 Each run's profiles are written to its record folder, which the sandbox denies, so a run can't read
@@ -68,6 +70,13 @@ or loosen its own rules. AWS variables are removed and replaced with fake keys, 
   by name and left shell history, `~/.npmrc`, browser cookie stores, every past opencode session
   (client work included) readable, and the global opencode config writable. Denying all of `~`
   and allowing back the run's folders closed all of them at once.
+- **Blocking the keychain files doesn't block the Keychain.** `security find-generic-password`
+  asks the Keychain service over a mach port, which `(allow default)` permits. Deny the services
+  by name (`com.apple.SecurityServer`, `com.apple.securityd`, ...). Test with an entry that exists:
+  "not found" is also what the service says for a missing one.
+- **DNS is an exit even with the network closed.** Lookups go to the system resolver and out to
+  the internet, so data can leave encoded in names. Behind an HTTPS proxy, clients send hostnames
+  in CONNECT and never resolve them, so DNS can be denied without breaking anything.
 - **A sandbox doesn't clean the environment.** Seatbelt controls files and network; the run had
   inherited every API key in the shell. Build the environment from an allowlist instead.
 - **The test suite itself may phone home.** fitscale-pipeline's tests tried to reach Timestream with
@@ -95,9 +104,14 @@ An escape battery of 34 checks inside the run profile, run with the run's own en
   Caddy's admin API, Postgres, local Ollama, the Docker socket, the ssh-agent socket, direct TCP,
   and non-provider hosts through the proxy.
 
+A separate AWS probe: boto3 finds only the fake keys and no profiles, `aws sts --profile default`
+finds no profile, the SSO token cache is unreadable, STS and Timestream calls are refused by the
+proxy, direct connections and the EC2 metadata address are blocked, DNS lookups fail, and an
+existing Keychain entry is "not found" inside the sandbox.
+
 Then DeepSeek smoke runs through the real launcher: the suite passed (218), `env` showed only the
 allowlist, fake AWS keys and opencode's own variables, and history, port 9222, the opencode
-service and example.com were all blocked. Scoring a reference replay gave the same result as
+service and example.com were all blocked, with DNS and the Keychain denied. Scoring a reference replay gave the same result as
 before the change (suite 230, hidden 12/12, checks 5/5).
 
 ## Not covered

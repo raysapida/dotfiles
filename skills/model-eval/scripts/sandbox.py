@@ -13,8 +13,10 @@ it. Writes are denied everywhere except the workspace, the work folder and /dev.
 Network: outbound connections are denied except, on localhost, the proxy's port, opencode's own
 server (started on a chosen port with a per-run password: --standalone picks a random one) and
 the task's `sandbox_ports`; other local services (a browser's debugging port, an editor's or agent's server)
-can run commands outside the sandbox. The proxy allows CONNECT only to ALLOWED_HOSTS. Unix sockets
-are denied except DNS, the work folder and the task's `sandbox_sockets`. The Docker socket is an
+can run commands outside the sandbox. The proxy allows CONNECT only to ALLOWED_HOSTS and resolves
+names itself, so DNS is denied too (lookups could carry data out). Unix sockets are denied except
+the work folder and the task's `sandbox_sockets`. The Keychain services are denied: reading the
+keychain files is already blocked, but `security` asks the Keychain service instead. The Docker socket is an
 escape hatch (a container can mount any folder): allow it only for tasks whose tests need it.
 
 Known limit: opencode and the model's tools share one sandbox, so a tool can read the run's copy
@@ -44,6 +46,9 @@ def _user_temp():
     except OSError:
         return None
 
+
+KEYCHAIN_SERVICES = ["com.apple.SecurityServer", "com.apple.securityd", "com.apple.securityd.xpc",
+                     "com.apple.secd", "com.apple.security.agent", "com.apple.security.authhost"]
 
 DENY_READ = [H, "/private/tmp", *filter(None, [_user_temp()])]
 WRITE_OK = ["/dev"]
@@ -79,7 +84,7 @@ def profile(ws, work, task, extra_read=(), ports=()):
         "(deny file-write*)",
         "(allow file-write* " + " ".join(f"(subpath {_q(p)})" for p in write_ok) + ")",
         "(deny network-outbound)",
-        '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
+        "(deny mach-lookup " + " ".join(f'(global-name "{n}")' for n in KEYCHAIN_SERVICES) + ")",
         f"(allow network-outbound (subpath {_q(work)}))",
     ]
     for p in list(ports) + list(task.get("sandbox_ports", [])):

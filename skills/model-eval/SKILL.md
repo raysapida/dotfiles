@@ -53,7 +53,10 @@ the boundary. Per run, the profile is written to the record folder (`sandbox.sb`
 - **opencode's server:** `--standalone` connects to its private server on a random localhost port,
   which the sandbox blocks, so `run_task.py` passes `launch.sh --server-port` with a free port
   and a per-run `OPENCODE_PASSWORD`, and the profile allows that port.
-- **Unix sockets:** denied except DNS and the work folder. `sandbox_sockets` opts a task in, e.g.
+- **DNS and the Keychain:** both denied. The proxy resolves hostnames itself, so nothing inside
+  needs DNS (lookups could carry data out); the Keychain *service* is blocked because `security`
+  reads entries through it even though the keychain files are unreadable.
+- **Unix sockets:** denied except the work folder. `sandbox_sockets` opts a task in, e.g.
   the Docker socket for Testcontainers, but Docker is an escape hatch (a container can mount any
   folder).
 - **Task settings:** `sandbox = false` turns it off (don't, without a reason in the task README);
