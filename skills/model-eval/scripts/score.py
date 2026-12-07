@@ -24,6 +24,7 @@ import subprocess
 import sys
 
 import eval_lib as lib
+import sandbox
 import parsers
 import report
 
@@ -33,7 +34,12 @@ STATUS = os.path.join(lib.HANDOFF, "status.py")
 DENIAL_GRACE = 5
 
 
+SANDBOX = None
+
+
 def run_cmd(cmd, ws, env, timeout=3600):
+    if SANDBOX:
+        cmd = ["sandbox-exec", "-f", SANDBOX, "/bin/sh", "-c", cmd]
     try:
         r = lib.sh(cmd, cwd=ws, env=env, timeout=timeout)
         return r.returncode, r.stdout + r.stderr
@@ -237,6 +243,10 @@ def main():
     task = lib.load_task(f"{run['project']}/{run['task']}")
     ws = run["workspace"]
     env = lib.run_env(task, run)
+    global SANDBOX
+    if sandbox.enabled(task):
+        SANDBOX = sandbox.write_profile(os.path.join(record, "sandbox-score.sb"), ws, run["work_dir"], task,
+                                        extra_read=[task["task_dir"], os.path.join(task["project_dir"], "checks")])
     score = {"task": task["key"], "model": run.get("model"), "replay": run.get("replay"),
              "scored": datetime.datetime.now().astimezone().isoformat(timespec="seconds")}
     subjects = lib.git(["log", "--format=%s", f"{run['start']}..HEAD"], ws).splitlines()

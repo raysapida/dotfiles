@@ -22,6 +22,9 @@ A task is <project>/<task-id>, defined in EVALS_HOME/<project>/tasks/<task-id>/t
   test_format     cargo | rspec | minitest | pytest | jest | dotnet | ratio | auto (default)
   expected_commits  how many commits the plan asks for
   links           untracked paths symlinked from the repo into the workspace (e.g. vendor)
+  clones          untracked paths copied from the repo with APFS clones (`cp -c`: instant, no
+                  extra disk), e.g. a venv: the run gets its own copy, and the sandbox needs no
+                  read access to the source repo
   handoff_links   entries of .handoff-tmp/ symlinked from the repo
   files           {workspace path = task-folder file} copied into the workspace untracked and
                   git-excluded, for a plan that lives outside the repo (copied, not linked: the
@@ -75,7 +78,7 @@ def load_task(key):
     task.update(id=tid, project=project, key=key, task_dir=tdir, project_dir=os.path.join(HOME, project))
     for k, v in (("branch", "main"), ("links", []), ("handoff_links", []), ("checks", []), ("env", {}),
                  ("prompt", "prompt.md"), ("test_format", "auto"), ("clean_paths", []),
-                 ("files", {}), ("unset_env", [])):
+                 ("files", {}), ("unset_env", []), ("clones", [])):
         task.setdefault(k, v)
     return task
 
@@ -176,11 +179,15 @@ def make_workspace(task, label):
     # A symlink isn't matched by a `vendor/` ignore pattern (directories only), so
     # `git status --short` would show `?? vendor` and fail a plan's drift check (found
     # 2026-12-02). Exclude each link by name in the workspace's own .git/info/exclude.
+    for name in task["clones"]:
+        src = os.path.join(task["repo"], name)
+        if os.path.exists(src):
+            sh(["cp", "-c", "-R", src, os.path.join(ws, name)], cwd=ws, check=True)
     for dest, src in task["files"].items():
         target = os.path.join(ws, dest)
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copyfile(os.path.join(task["task_dir"], src), target)
-    excluded = list(task["links"]) + list(task["files"])
+    excluded = list(task["links"]) + list(task["clones"]) + list(task["files"])
     if excluded:
         with open(os.path.join(ws, ".git", "info", "exclude"), "a") as f:
             f.write("\n# model-eval: untracked files linked or copied into the workspace\n")

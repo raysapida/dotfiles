@@ -28,6 +28,30 @@ Rules that always apply:
    run, task fix, rescore or relabel (one commit each, saying why, so a relabel shows as a diff),
    then push. Commit before a relabel too, so its diff is only the relabel.
 
+## Sandbox (macOS)
+
+Every run and every scoring command runs under `sandbox-exec` (Apple's Seatbelt, as Claude Code
+and Codex use), from `scripts/sandbox.py`; opencode's permission rules are a second layer, not
+the boundary. Per run, the profile is written to the record folder (`sandbox.sb`, and
+`sandbox-score.sb` for scoring), where the model can't read or change it.
+
+- **Reads:** credentials (`~/.aws`, `~/.ssh`, keychains, gh/gcloud), `~/work`, `~/personal`,
+  `~/evals`, `~/evals-work`, Documents/Desktop/Downloads and the source repo are denied, except
+  this run's workspace and work folder (and, for scoring, the task folder and project checks).
+- **Writes:** only the workspace, the work folder, temp folders and opencode's own data folders.
+- **Network:** outbound denied except localhost; opencode reaches the provider through a local
+  proxy that allows only `ALLOWED_HOSTS` (ollama.com, models.dev, opencode.ai) and logs every
+  refusal to the record's `proxy-refused.log` and `run.json`. Scoring has no network at all.
+- **Unix sockets:** denied except DNS. `sandbox_sockets` opts a task in, e.g. the Docker socket for
+  Testcontainers, but Docker is an escape hatch (a container can mount any folder).
+- **Task settings:** `sandbox = false` turns it off (don't, without a reason in the task README);
+  `sandbox_read`, `sandbox_write`, `sandbox_sockets` add paths. Untracked dependencies the tests
+  need go in `clones` (APFS copy), not `links`, so the run never reads the source repo.
+- **Known limit:** opencode and the model's tools share one sandbox, so a tool can read opencode's
+  provider login (`~/.local/share/opencode/auth.json`).
+- **Validate a new task under it:** the replays already score inside the sandbox; a task whose
+  tests need more (Docker, a toolchain cache) fails there first, which is the time to add paths.
+
 ## Layout of ~/evals
 
 ```
@@ -155,4 +179,5 @@ var (cargo), `clean_paths` for folders to delete afterwards (node_modules, tmp, 
 | `relabel.py` | Re-derive outcomes and regenerate all markdown, no builds or model calls |
 | `summarize.py` | Rewrite `~/evals/SUMMARY.md` |
 | `recover_prompts.py` | Archive handoff prompts from opencode sessions |
+| `sandbox.py` | The sandbox-exec profile and the allowlist proxy |
 | `eval_lib.py`, `parsers.py`, `report.py` | Shared code: tasks and workspaces; test output; markdown |

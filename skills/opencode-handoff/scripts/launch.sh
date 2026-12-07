@@ -4,7 +4,8 @@
 # usage: launch.sh --dir PROJECT_DIR --prompt ABS_PROMPT_FILE
 #                  (--session SESSION_ID | --new "Session title")
 #                  [--model provider/model] [--log LOG_FILE] [--no-permission-check]
-#                  [--agent NAME] [--archived] [--keep-volumes]
+#                  [--agent NAME] [--archived] [--keep-volumes] [--sandbox PROFILE.sb]
+#   --sandbox: run opencode (and everything it starts) under `sandbox-exec -f PROFILE.sb`
 #
 # --agent picks an opencode agent (plan_check.sh uses "plan"); --archived keeps
 # the session out of session lists. After the turn ends, cleanup_volumes.py removes the
@@ -18,7 +19,7 @@
 # first line printed is the log path; pass it to status.py.
 set -u
 
-DIR="" PROMPT="" SESSION="" TITLE="" MODEL="" LOG="" NO_PERM_CHECK=0 KEEP_VOLUMES=0
+DIR="" PROMPT="" SESSION="" TITLE="" MODEL="" LOG="" NO_PERM_CHECK=0 KEEP_VOLUMES=0 SANDBOX=""
 START_ISO=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)
 HERE=$(cd "$(dirname "$0")" && pwd)
 EXTRA=()
@@ -34,6 +35,7 @@ while [ $# -gt 0 ]; do
     --log) LOG="$2"; shift 2 ;;
     --no-permission-check) NO_PERM_CHECK=1; shift ;;
     --keep-volumes) KEEP_VOLUMES=1; shift ;;
+    --sandbox) SANDBOX="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -132,11 +134,18 @@ cd "$DIR" || fail "cannot cd to $DIR"
 # stops everything. --format json: one JSON event per line (step_start,
 # tool_use, text, step_finish) with the session id; status.py parses it.
 # --log-level must be lower case in v2.
+OPENCODE=(opencode)
+if [ -n "$SANDBOX" ]; then
+  [ -f "$SANDBOX" ] || fail "--sandbox profile not found: $SANDBOX"
+  OPENCODE=(sandbox-exec -f "$SANDBOX" opencode)
+  echo "launch: sandbox=$SANDBOX" >> "$LOG"
+fi
+
 run_once() {
   if [ -n "$SESSION" ]; then
-    opencode run --standalone --print-logs --log-level info --format json --session "$SESSION" -m "$MODEL" ${EXTRA[@]+"${EXTRA[@]}"} "$(cat "$PROMPT")" >> "$LOG" 2>&1 &
+    "${OPENCODE[@]}" run --standalone --print-logs --log-level info --format json --session "$SESSION" -m "$MODEL" ${EXTRA[@]+"${EXTRA[@]}"} "$(cat "$PROMPT")" >> "$LOG" 2>&1 &
   else
-    opencode run --standalone --print-logs --log-level info --format json --title "$TITLE" -m "$MODEL" ${EXTRA[@]+"${EXTRA[@]}"} "$(cat "$PROMPT")" >> "$LOG" 2>&1 &
+    "${OPENCODE[@]}" run --standalone --print-logs --log-level info --format json --title "$TITLE" -m "$MODEL" ${EXTRA[@]+"${EXTRA[@]}"} "$(cat "$PROMPT")" >> "$LOG" 2>&1 &
   fi
   PID=$!
 }

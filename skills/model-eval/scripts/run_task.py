@@ -18,6 +18,7 @@ import subprocess
 import sys
 
 import eval_lib as lib
+import sandbox
 
 LAUNCH = os.path.join(lib.HANDOFF, "launch.sh")
 
@@ -60,9 +61,20 @@ def main():
         run["replayed_commit"] = commit
     else:
         env = lib.merged_env(lib.run_env(task, run))
-        r = subprocess.run([LAUNCH, "--dir", ws, "--prompt", prompt_path,
-                            "--new", f"eval {task['key']} {who}", "--model", model],
-                           capture_output=True, text=True, env=env)
+        cmd = [LAUNCH, "--dir", ws, "--prompt", prompt_path,
+               "--new", f"eval {task['key']} {who}", "--model", model]
+        proxy = None
+        if sandbox.enabled(task):
+            run["sandbox"] = sandbox.write_profile(os.path.join(record, "sandbox.sb"), ws, work, task)
+            proxy = sandbox.Proxy(log_path=os.path.join(record, "proxy-refused.log")).__enter__()
+            env.update(sandbox.proxy_env(proxy.port))
+            cmd += ["--sandbox", run["sandbox"]]
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, env=env)
+        finally:
+            if proxy:
+                proxy.__exit__()
+                run["proxy_refused"] = proxy.refused
         log = re.search(r"(/\S+opencode-handoff/\S+\.log)", r.stdout + r.stderr)
         run["launch_log"] = log.group(1) if log else None
         run["launch_exit"] = r.returncode
