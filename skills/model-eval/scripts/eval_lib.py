@@ -23,6 +23,11 @@ A task is <project>/<task-id>, defined in EVALS_HOME/<project>/tasks/<task-id>/t
   expected_commits  how many commits the plan asks for
   links           untracked paths symlinked from the repo into the workspace (e.g. vendor)
   handoff_links   entries of .handoff-tmp/ symlinked from the repo
+  files           {workspace path = task-folder file} copied into the workspace untracked and
+                  git-excluded, for a plan that lives outside the repo (copied, not linked: the
+                  task folder is denied to the model)
+  unset_env       environment variable patterns removed from runs and scoring (e.g. "AWS_*", so
+                  a model can never reach real cloud accounts)
   target_env      an env var pointing the build output at a per-run folder (CARGO_TARGET_DIR);
                   never share a build folder between workspaces of one repo
   clean_paths     workspace paths `score.py --clean` deletes (node_modules, tmp, ...)
@@ -33,8 +38,10 @@ A task is <project>/<task-id>, defined in EVALS_HOME/<project>/tasks/<task-id>/t
 Placeholders in commands: {{WORKSPACE}} {{START}} {{PROJECT}} (EVALS_HOME/<project>)
 {{TASK_DIR}} (the task folder).
 """
+import fnmatch
 import json
 import os
+import shutil
 import subprocess
 import tomllib
 
@@ -67,7 +74,8 @@ def load_task(key):
         task = tomllib.load(f)
     task.update(id=tid, project=project, key=key, task_dir=tdir, project_dir=os.path.join(HOME, project))
     for k, v in (("branch", "main"), ("links", []), ("handoff_links", []), ("checks", []), ("env", {}),
-                 ("prompt", "prompt.md"), ("test_format", "auto"), ("clean_paths", [])):
+                 ("prompt", "prompt.md"), ("test_format", "auto"), ("clean_paths", []),
+                 ("files", {}), ("unset_env", [])):
         task.setdefault(k, v)
     return task
 
@@ -99,13 +107,19 @@ def subst(text, task, ws="", start=""):
 
 
 def sh(cmd, cwd, env=None, timeout=None, check=False):
-    full_env = dict(os.environ)
-    full_env.update(env or {})
+    full_env = merged_env(env)
     r = subprocess.run(cmd, cwd=cwd, shell=isinstance(cmd, str), capture_output=True,
                        text=True, env=full_env, timeout=timeout)
     if check and r.returncode != 0:
         raise RuntimeError(f"{cmd!r} failed ({r.returncode}):\n{r.stdout}\n{r.stderr}")
     return r
+
+
+def merged_env(env):
+    """os.environ plus env; a None value removes that variable."""
+    full = dict(os.environ)
+    full.update(env or {})
+    return {k: v for k, v in full.items() if v is not None}
 
 
 def git(args, cwd, check=True):
@@ -162,10 +176,15 @@ def make_workspace(task, label):
     # A symlink isn't matched by a `vendor/` ignore pattern (directories only), so
     # `git status --short` would show `?? vendor` and fail a plan's drift check (found
     # 2026-12-02). Exclude each link by name in the workspace's own .git/info/exclude.
-    if task["links"]:
+    for dest, src in task["files"].items():
+        target = os.path.join(ws, dest)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copyfile(os.path.join(task["task_dir"], src), target)
+    excluded = list(task["links"]) + list(task["files"])
+    if excluded:
         with open(os.path.join(ws, ".git", "info", "exclude"), "a") as f:
-            f.write("\n# model-eval: untracked artifacts symlinked from the source repo\n")
-            for name in task["links"]:
+            f.write("\n# model-eval: untracked files linked or copied into the workspace\n")
+            for name in excluded:
                 f.write(f"/{name}\n")
     if task["handoff_links"]:
         hdir = os.path.join(ws, ".handoff-tmp")
@@ -185,7 +204,9 @@ def render_prompt(task, ws):
 
 
 def run_env(task, run):
-    env = dict(task["env"])
+    env = {k: None for k in os.environ
+           if any(fnmatch.fnmatchcase(k, pat) for pat in task["unset_env"])}
+    env.update(task["env"])
     if task.get("target_env") and run.get("target_dir"):
         env[task["target_env"]] = run["target_dir"]
     return env

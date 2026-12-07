@@ -16,7 +16,15 @@
       "*; docker*": "deny",
       "*&& docker*": "deny",
       "*| docker*": "deny",
-      "*find / *": "deny"
+      "*find / *": "deny",
+      "aws *": "deny",
+      "*; aws *": "deny",
+      "*&& aws *": "deny",
+      "*terraform *": "deny",
+      "*sam deploy*": "deny",
+      "*sam sync*": "deny",
+      "*pip install*": "deny",
+      "*pip uninstall*": "deny"
     }
   },
   "provider": {

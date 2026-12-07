@@ -51,8 +51,10 @@ def minitest(out):
 
 
 def pytest(out):
-    """`==== 3 passed, 1 failed, 2 skipped in 0.12s ====`; failing from `FAILED path::test`."""
-    m = re.findall(r"^=+ (.*\b(?:passed|failed|error|errors|skipped|no tests ran)\b.*) in [\d.]+s", out, re.M)
+    """`==== 3 passed, 1 failed, 2 skipped in 0.12s ====`, or the bare line `-q` prints;
+    failing from `FAILED path::test`."""
+    m = re.findall(r"^(?:=+ )?(\d+ (?:passed|failed|errors?|skipped|xfailed|xpassed)\b.*?|no tests ran) in [\d.]+s",
+                   out, re.M)
     if not m:
         return None
     counts = dict((k, int(v)) for v, k in re.findall(r"(\d+) (passed|failed|errors?|skipped|xfailed|xpassed)", m[-1]))

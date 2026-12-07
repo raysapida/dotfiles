@@ -59,8 +59,7 @@ def main():
         lib.git(["commit", "--quiet", "-m", f"replay {commit}"], ws, check=False)
         run["replayed_commit"] = commit
     else:
-        env = dict(os.environ)
-        env.update(lib.run_env(task, run))
+        env = lib.merged_env(lib.run_env(task, run))
         r = subprocess.run([LAUNCH, "--dir", ws, "--prompt", prompt_path,
                             "--new", f"eval {task['key']} {who}", "--model", model],
                            capture_output=True, text=True, env=env)

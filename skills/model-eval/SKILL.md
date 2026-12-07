@@ -105,7 +105,9 @@ hidden tests, and a plan error the original run hit becomes a trap.
 3. **task.toml** from `templates/task.toml`: hidden test files (test files only; a src file can't be
    laid over the model's code), the commands that run them and their plan steps, `visible_cmd`,
    `test_format`, checks, build-output settings (`target_env`, `clean_paths`), and a `[trap]` if the
-   plan has a real error. Top-level keys must come before any `[table]`.
+   plan has a real error. Top-level keys must come before any `[table]`. A plan kept outside the
+   repo goes in the task folder and is copied in with `[files]`. If the repo can reach a cloud
+   account, set `unset_env = ["AWS_*"]` (or the provider's variables) plus fake values in `[env]`.
 4. **Validate by replay, no model:** `run_task.py <p>/<t> --replay reference` must pass the hidden
    tests; `--replay executor` should fail what the review caught. Keep the task only if some signal
    separates them. If the task is new work with no answer yet, validate the hidden tests against the
@@ -136,6 +138,10 @@ var (cargo), `clean_paths` for folders to delete afterwards (node_modules, tmp, 
 - **A correct stop leaves work uncommitted**: checks judging the model's edits must diff the working
   tree (`git diff {{START}} -- …`), not `{{START}}..HEAD`.
 - **Hidden tests written before an answer exists can be wrong**: check the first failures by hand.
+- **Hidden tests copied from the reference can assert details the plan never gave** (exact log
+  wording): loosen them to the plan's facts, and say so in the task README.
+- **Don't debug by copying hidden tests into a workspace by hand**: the file stays, fails the
+  scope checks on the next rescore, and can clash with the model's own tests.
 - **Checks that grep source must skip test code** (a model's test asserting `"*"` is refused tripped
   a no-wildcard grep).
 
