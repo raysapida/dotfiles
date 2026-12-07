@@ -21,7 +21,8 @@ done
 [ -n "$TARGET" ] || { echo "handoff_pane.sh: --target PANE_ID is required" >&2; exit 2; }
 case "$DIR" in /*) [ -d "$DIR" ] ;; *) false ;; esac || { echo "handoff_pane.sh: --dir must be an existing absolute path" >&2; exit 2; }
 [ $# -gt 0 ] || { echo "handoff_pane.sh: give the command after --" >&2; exit 2; }
-tmux display-message -p -t "$TARGET" '#{pane_id}' >/dev/null 2>&1 || { echo "handoff_pane.sh: no live pane $TARGET" >&2; exit 2; }
+# display-message -t accepts a missing pane while a server runs, so match the live list.
+tmux list-panes -a -F '#{pane_id}' 2>/dev/null | grep -qxF -- "$TARGET" || { echo "handoff_pane.sh: no live pane $TARGET" >&2; exit 2; }
 
 pane=$(tmux split-window -h -d -P -F '#{pane_id}' -t "$TARGET" -c "$DIR" "$@")
 tmux select-layout -E -t "$pane"

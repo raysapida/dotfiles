@@ -17,7 +17,7 @@ Reuse that skill's files instead of copies:
 Use one plan per handoff. The initiating agent reviews the executor's work.
 
 Scripts are in `~/.claude/skills/codex-handoff/scripts/`: `launch.sh` (start or resume a run) and `status.py`
-(summarise its log). Tested with codex-cli 0.158.0.
+(summarise its log, including sandbox denials it finds only in Codex's session file). Tested with codex-cli 0.174.0.
 
 ## What's different from opencode
 
@@ -45,7 +45,10 @@ Scripts are in `~/.claude/skills/codex-handoff/scripts/`: `launch.sh` (start or 
    `bin/rails tailwindcss:build` for knowledge_base) yourself, and run the baseline suite once so the plan's
    expected numbers are real.
 3. **Smoke test** after a Codex upgrade or on a new project: a tiny prompt that runs `which ruby`, one spec file,
-   and a `touch` outside the project (must fail). Read the result with `status.py`.
+   and a `touch` outside both the project and the temp dirs (e.g. `~/.codex-sandbox-probe`; `/tmp` and
+   `$TMPDIR` are always writable). Run it headless with `launch.sh` (sandboxed) and read the result with
+   `status.py`: the `touch` must show as denied. Under full access the same `touch` succeeds, so delete the
+   probe file if you smoke-test that mode.
 4. **Write the handoff prompt** from `PROMPT_TEMPLATE.md` to `<project>/.handoff-tmp/<name>_prompt.md`. Replace the
    permission-rule paragraph with the wording for the access mode chosen in step 5. For **full access** (the
    default): "You run without an OS sandbox, so nothing stops a write outside <PROJECT_DIR>: write only inside
@@ -76,8 +79,12 @@ Scripts are in `~/.claude/skills/codex-handoff/scripts/`: `launch.sh` (start or 
    the user asks for a sandboxed run, for an unfamiliar repo, or when the plan touches credentials, deploys or
    production config.
    - Full access removes the OS sandbox only. `--ask-for-approval on-request` stays, but with nothing blocked
-     Codex rarely asks, so the guard is the prompt's rules plus `~/.codex/rules/*.rules`. A
-     `prefix_rule(pattern=["git", "push"], decision="forbidden")` there blocks pushes even unsandboxed.
+     Codex rarely asks, so the prompt's rules are the main guard. `~/.codex/rules/*.rules` applies to every
+     Codex session, not only handoffs: an `allow` rule there (e.g. `git add`, `git commit`) runs without asking
+     even though the handoff prompt forbids it, and no `git push` rule is installed by default. Before a
+     full-access run, `grep -h 'prefix_rule' ~/.codex/rules/*.rules` for `allow` rules that cover what the
+     prompt forbids, and tell the user. Suggest `prefix_rule(pattern=["git", "push"], decision="forbidden")`
+     if they want pushes blocked in every session; don't edit the rules file without asking.
    - Always work in a git worktree on its own branch, so a mistake stays on that branch.
    - Never use `--dangerously-bypass-approvals-and-sandbox`: it also drops the approval prompts.
    - In review, run `git -C <main checkout> status --short` and `git worktree list` as well as the worktree
@@ -112,14 +119,23 @@ Scripts are in `~/.claude/skills/codex-handoff/scripts/`: `launch.sh` (start or 
    that the new pane is to the right and the initiating pane remains active.
    Report the pane ID and how to switch. The default bindings are tmux
    prefix then Right or Left. `tmux select-pane -t <pane-id>` is an alternative.
+
+   The first time Codex opens a folder (a new worktree included), it stops at
+   a "Trust this folder?" screen before reading the prompt, and the pane waits
+   there. If the capture shows it, tell the user and ask before answering:
+   `tmux send-keys -t <new-pane-id> Enter` chooses "Trust and continue" and
+   saves the folder as trusted in `~/.codex/config.toml`.
 7. **Monitor the interactive run.** Check the pane for progress, approval
    prompts, and completion. Surface a pending approval with its exact command
    and pane ID. For follow-up, use the existing interactive pane or resume
    the saved thread in a new split if its earlier pane is gone.
 
    When the user explicitly wants a headless run, use
-   `scripts/launch.sh --dir <abs project> --prompt <abs prompt> [--network] [--model <m>|config]`
+   `scripts/launch.sh --dir <abs project> --prompt <abs prompt> [--full-access] [--network] [--model <m>|config]`
    and monitor the printed log with `scripts/status.py <log> --commands`.
+   Headless runs are **sandboxed by default**, unlike the interactive pane: nobody watches them, and
+   `codex exec` rejects every approval request on its own. Pass `--full-access` only when the user asks for
+   it or the plan needs the full test suite, with the same prompt wording and rule checks as step 5.
    For headless continuation, use `launch.sh --resume <thread id>` with the same
    settings. Check the `.err` file if no events appear.
 8. **Review** with `REVIEW.md`: run the tests yourself, read the diff. Fix small findings directly.

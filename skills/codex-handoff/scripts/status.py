@@ -2,8 +2,14 @@
 """Summarise a Codex --json log: thread id, progress, commands, failures and the final message.
 
     status.py <log.jsonl> [--commands]
+
+Codex 0.174 can run shell commands inside its JavaScript `exec` tool, and a command
+that fails there (a sandbox denial included) may never reach the --json log. So the
+script also reads the thread's session file under ~/.codex/sessions (or
+$CODEX_HOME/sessions) and counts denials from the tool output recorded there.
 """
 import json
+import os
 import pathlib
 import sys
 from collections import Counter
@@ -19,6 +25,26 @@ def load(path):
             except json.JSONDecodeError:
                 pass
     return events
+
+
+def session_denials(thread):
+    """(session file, [(call input, output)]) for tool calls whose output says Operation not permitted."""
+    if not thread:
+        return None, []
+    home = pathlib.Path(os.environ.get("CODEX_HOME", pathlib.Path.home() / ".codex"))
+    found = sorted((home / "sessions").glob(f"**/rollout-*{thread}.jsonl"))
+    if not found:
+        return None, []
+    calls, denials = {}, []
+    for payload in (e.get("payload") or {} for e in load(found[-1])):
+        kind = payload.get("type")
+        if kind in ("custom_tool_call", "function_call"):
+            calls[payload.get("call_id")] = payload.get("input") or payload.get("arguments") or ""
+        elif kind in ("custom_tool_call_output", "function_call_output"):
+            text = json.dumps(payload.get("output"))
+            if "Operation not permitted" in text:
+                denials.append((calls.get(payload.get("call_id"), "?"), text))
+    return found[-1], denials
 
 
 def main():
@@ -46,9 +72,14 @@ def main():
         return
     print(f"state:    {'FAILED' if failed else 'FINISHED' if finished else 'RUNNING'}")
     print(f"items:    {dict(Counter(i.get('type') for i in items))}")
-    print(f"commands: {len(commands)} run, {len(bad)} non-zero exit, {len(denied)} denied by the sandbox")
+    session, nested = session_denials(thread)
+    print(f"commands: {len(commands)} logged, {len(bad)} non-zero exit, "
+          f"{max(len(denied), len(nested))} denied by the sandbox")
     for c in denied:
         print(f"  DENIED  {c.get('command', '')[:160]}")
+    for call, _ in nested[len(denied):]:
+        print(f"  DENIED  (session file) {' '.join(call.split())[:160]}")
+    print(f"session:  {session or 'not found; denials inside the exec tool are not counted'}")
     for e in failed:
         print(f"  ERROR   {json.dumps(e)[:300]}")
     if edits:
