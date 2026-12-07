@@ -89,7 +89,9 @@ showed the first version passed its own tests but still leaked: the full shell e
 shell history, `~/.npmrc`, browser cookies, all past opencode sessions, a writable global opencode
 config, shared `/tmp`, and every localhost service. The battery had tested direct outside
 connections, not local ports. All were fixed as above; one real run was stopped 15 seconds in
-(it had only read files in its workspace).
+(it had only read files in its workspace). A follow-up question ("any worry it will reach AWS?")
+led to an AWS probe, which found no AWS path but two side channels, the Keychain service and DNS;
+both were then denied.
 
 ## Verified
 
